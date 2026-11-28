@@ -60,8 +60,9 @@ async function open(page: Page, filter: string, events: string[] = [], query = '
   await start(page, `/engine.html?source=pesquet-talk&autostart${query}&filter=${filter}`, true)
   const origin = new URL(page.url()).origin
   watch.targets = [`${origin}/__evil__/${token}/same-origin`, `https://evil.invalid/__evil__/${token}/other-origin`]
-  // A sandbox from another site may also try its own origin, which the same dev server answers.
-  const sandboxUrl = await page.locator('iframe[title="ouaf script sandbox"]').first().getAttribute('src')
+  // A sandbox from another site may also try its own origin, which the same dev server answers. Read without waiting:
+  // a script the watchdog already stopped (evil-loop-setup, on a slow runner) has had its iframe removed.
+  const sandboxUrl = await page.evaluate(() => document.querySelector('iframe[title="ouaf script sandbox"]')?.getAttribute('src') ?? null)
   if (sandboxUrl) watch.targets.push(`${new URL(sandboxUrl).origin}/__evil__/${token}/sandbox-origin`)
   await page.evaluate((events) => {
     window.received = []
