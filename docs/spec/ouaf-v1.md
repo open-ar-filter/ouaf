@@ -1,7 +1,10 @@
 # Ouaf v1 — Open Universal AR Filter format
 
-**Status**: draft `1.0.0-draft.1` (2026-11-20). Sections marked *provisional* will be confirmed by the performance
-prototype (phase 0) and the core implementation (phase 1).
+**Status**: draft `1.0.0-draft.2` (2026-11-29). The reference engine (`packages/core`) implements this document but
+for the parts listed in [`AUTHORING.md` section 14](../../AUTHORING.md#14-not-available-yet). The format stays a
+draft until the items of [Appendix C](#appendix-c--open-items) are settled
+([#244](https://github.com/open-ar-filter/ouaf/issues/244)); they need measurements on more faces and devices, and
+may change defaults and limits, not the structure of a manifest. Sections marked *provisional* belong to them.
 
 **Reference schema**: [`ouaf-v1.schema.json`](./ouaf-v1.schema.json), generated from the TypeBox schemas in
 `packages/spec` (single source of truth). If this document and the schema disagree, the schema is authoritative
@@ -922,11 +925,13 @@ the extra one being `_neutral`):
 `mouthSmileLeft`, `mouthSmileRight`, `mouthStretchLeft`, `mouthStretchRight`, `mouthUpperUpLeft`, `mouthUpperUpRight`,
 `noseSneerLeft`, `noseSneerRight` (plus `_neutral`, not exposed).
 
-## Appendix C — To be confirmed (phase 1)
+## Appendix C — Open items
 
 The phase 0 measurements (`docs/decisions/`) settled the tracking runtime, the worker and the default number of faces,
-which are implementation choices outside this specification. The items below remain open and are settled by the
-phase 1 work they depend on.
+which are implementation choices outside this specification. The items below remain open after the reference engine
+was implemented (phase 1): each needs measurements beyond the test clips, on more faces or devices
+([#244](https://github.com/open-ar-filter/ouaf/issues/244)). Settling them may change a default or a limit, not the
+structure of a manifest.
 
 - Offset of the `head` origin (Appendix D), to be checked once rigid anchors are rendered.
 - Default event thresholds, after measurements on a variety of faces, and the mapping of the geometric measures used

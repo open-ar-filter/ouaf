@@ -6,8 +6,9 @@ author needs, from a text above the head to a scripted mini-game; the details li
 [JSON Schema](docs/spec/ouaf-v1.schema.json). If this guide and the spec disagree, the spec wins; if the spec and the
 schema disagree on structure, the schema wins.
 
-The format is a draft (`1.0.0-draft.1`) and the tools are not published yet: today you write filters in a clone of
-this repository. Every complete example below is checked by the unit tests (`packages/cli/test/authoring-guide.test.ts`).
+The format is a draft (`1.0.0-draft.2`: its open items may change defaults and limits, not the structure of a
+manifest) and the tools are not published yet: today you write filters in a clone of this repository. Every complete
+example below is checked by the unit tests (`packages/cli/test/authoring-guide.test.ts`).
 Section 14 lists what is specified but not available yet; this guide only promises what works today.
 
 **Contents**: 1 Quick start · 2 Package layout · 3 Manifest · 4 Anchors · 5 Layers · 6 Assets · 7 Params and presets ·

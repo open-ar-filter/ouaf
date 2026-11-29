@@ -12,13 +12,14 @@ Requirements: **Node.js 24 or later** (CI runs on 24 and 26) and npm. A browser 
 git clone https://github.com/open-ar-filter/ouaf.git
 cd ouaf
 npm ci                 # install the exact versions in package-lock.json
-npm run fetch-models   # download the MediaPipe face model into apps/playground/models/ (not committed)
+npm run fetch-models   # download the face tracking models into apps/playground/models/ (not committed)
 npm run dev            # serve the playground over HTTPS on the LAN
 ```
 
 Open the `https://localhost:5173/` URL printed by Vite and accept the self-signed certificate. To test on a phone,
 open the `Network:` URL from a device on the same network (see [README](README.md#testing-on-a-phone)). Without a
-camera, `/?source=pesquet-talk` plays a [test clip](test-media/README.md) instead.
+camera, `/?source=pesquet-talk` plays a [test clip](test-media/README.md) instead. `/engine.html` runs filters on
+the engine, as a host page would ([README](README.md#running-filters)).
 
 Without `npm run fetch-models` the playground still runs, but face tracking is unavailable.
 
@@ -32,7 +33,7 @@ Without `npm run fetch-models` the playground still runs, but face tracking is u
 | `npm run test:coverage` | Unit tests with V8 coverage of `packages/*/src`: summary in the terminal, HTML report in `coverage/index.html` (also `lcov.info`) |
 | `npm run typecheck` | TypeScript type check of every workspace, scripts and tests |
 | `npm run build:schema` | Regenerates the JSON Schema from the TypeBox schemas in `packages/spec` |
-| `npm run fetch-models` | Downloads and checks the face model, extracts its TFLite files |
+| `npm run fetch-models` | Downloads and checks MediaPipe's face model (`face_landmarker.task`), extracts the TFLite models the LiteRT.js tracker runs |
 | `npm run test:browser` | Browser tests on the test clips (Playwright, Chromium; needs `fetch-models`), without the malicious filters suite |
 | `npm run test:browser:coverage` | The same tests with V8 coverage of the `packages/*/src` code they run in the page and in its workers: summary in the terminal, HTML report in `coverage-browser/index.html` (also `lcov.info`) |
 | `npm run test:security` | The malicious filters suite ([`SECURITY.md`](SECURITY.md)) on Chromium, Firefox and WebKit; on Linux without a display, run it under `xvfb-run -a` (headless Firefox has no WebGL there) |
@@ -129,7 +130,7 @@ By contributing you agree that your contribution is licensed under the licence o
 
 - Code (engine, packages, tools, generated JSON Schema): [Apache-2.0](LICENSE)
 - Specification text (`docs/spec/*.md`): [CC-BY-4.0](docs/spec/LICENSE)
-- Example filters and their assets: CC0-1.0
+- Demo filters, test fixtures and their assets (`filters/`): [CC0-1.0](filters/LICENSE)
 - Test clips (`test-media/`): CC BY 4.0, Ifremer
 
 Only add dependencies and assets whose licence is compatible with these.
