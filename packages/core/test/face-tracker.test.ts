@@ -134,7 +134,7 @@ describe('createFaceTracker', () => {
     const tracker = await createFaceTrackerWith({ ...base, onWarning }, backend)
     expect(tracker.delegate).toBe('CPU')
     expect(created.map((c) => c.options.baseOptions?.delegate)).toEqual(['GPU', 'CPU'])
-    expect(onWarning).toHaveBeenCalledWith(expect.stringMatching(/falling back to CPU/), expect.any(Error))
+    expect(onWarning).toHaveBeenCalledWith(expect.stringMatching(/falling back to CPU/), expect.any(Error), 'tracker-fallback')
     expect(loadModel).toHaveBeenCalledTimes(1) // the model is downloaded once
   })
 

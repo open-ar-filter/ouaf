@@ -299,13 +299,13 @@ describe('FilterInstance', () => {
   })
 
   it('reports a throwing event listener as a warning', async () => {
-    const warnings: string[] = []
-    const filter = await load({ ...base, layers: [text()] }, env({ warn: (m) => void warnings.push(m) }, [fakeLayer('text').impl]))
+    const warnings: Array<string | undefined>[] = []
+    const filter = await load({ ...base, layers: [text()] }, env({ warn: (...w) => void warnings.push(w) }, [fakeLayer('text').impl]))
     filter.events.on('filter:x', () => {
       throw new Error('listener failed')
     })
     filter.events.emit('filter:x', 1)
-    expect(warnings).toEqual(['Error: listener failed'])
+    expect(warnings).toEqual([['listener', 'Error: listener failed', 'demo']])
   })
 })
 
@@ -389,7 +389,7 @@ describe('loadFilter: needs, plugins, warnings and failures', () => {
   })
 
   it('reports a later refused host file as a warning when the engine has no error channel', async () => {
-    const warnings: string[] = []
+    const warnings: Array<string | undefined>[] = []
     const sticker: LayerTypeImpl = {
       type: 'sticker',
       create: () => ({ kind: 'object', stage: 'objects', object: {} as never, update() {}, dispose() {} }),
@@ -400,7 +400,7 @@ describe('loadFilter: needs, plugins, warnings and failures', () => {
         throw new AssetError(r.ref, `"${r.path}" is broken.`)
       },
     }
-    const e = env({ warn: (m) => void warnings.push(m) }, [sticker])
+    const e = env({ warn: (...w) => void warnings.push(w) }, [sticker])
     ;(e.loaders as Map<LoaderKind, AssetLoader>).set('image', image)
     const manifest = {
       ...base,
@@ -413,7 +413,6 @@ describe('loadFilter: needs, plugins, warnings and failures', () => {
     filter.params.beginFrame(0)
     await filter.params.assetsSettled()
     filter.params.beginFrame(16)
-    expect(warnings).toHaveLength(1)
-    expect(warnings[0]).toMatch(/^Filter "demo": InvalidParamError: .*is broken\./)
+    expect(warnings).toEqual([['param', expect.stringMatching(/^Filter "demo": InvalidParamError: .*is broken\./), 'demo']])
   })
 })

@@ -49,7 +49,7 @@ export const mediaPipeFaceTracker: FaceTrackerImpl = {
         onWarning: env.warn,
       })
     const forced = DELEGATES.find((d) => d === env.backend?.toUpperCase())
-    if (env.backend !== undefined && !forced) env.warn(`Unknown tracker backend "${env.backend}" (MediaPipe: CPU or GPU): choosing it by measuring.`)
+    if (env.backend !== undefined && !forced) env.warn(`Unknown tracker backend "${env.backend}" (MediaPipe: CPU or GPU): choosing it by measuring.`, undefined, 'tracker-backend')
     const stored = forced ? undefined : readStoredBackend(env.store?.get(), DELEGATES)
     const tracker = await open(forced ?? (stored?.backend as Delegate | undefined) ?? 'GPU')
     let backend: BackendInfo

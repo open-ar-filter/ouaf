@@ -58,12 +58,20 @@ async function open(options: { crop?: 'gpu' | 'canvas'; warnings?: string[] } = 
   vi.stubGlobal('VideoFrame', FakeVideoFrame)
   const worker = new FakeWorker()
   const warnings: string[] = []
-  const env = { assetsBaseUrl: 'https://example.test/app/', warn: (m: string) => void warnings.push(m) }
+  /** The codes of `warnings` (#229). */
+  const codes: string[] = []
+  const env = {
+    assetsBaseUrl: 'https://example.test/app/',
+    warn: (m: string, _cause?: unknown, code = 'tracker') => {
+      warnings.push(m)
+      codes.push(code)
+    },
+  }
   const opening = openLiteRtTracker(CONFIG, env, { createWorker: () => worker as unknown as Worker })
   expect(worker.posted[0]!.message).toEqual({ type: 'init', assetsBaseUrl: 'https://example.test/app/', crop: 'gpu', readback: 'async' })
   worker.reply({ type: 'ready', crop: options.crop ?? 'gpu', readback: 'sync', warnings: options.warnings ?? [] })
   const tracker = await opening
-  return { tracker, worker, warnings }
+  return { tracker, worker, warnings, codes }
 }
 
 /**
@@ -370,7 +378,7 @@ describe('LiteRtFrameTracker (page side of the worker)', () => {
   })
 
   it('reports a failed run once as a warning; a dead worker fails the call and every later one', async () => {
-    const { tracker, worker, warnings } = await open()
+    const { tracker, worker, warnings, codes } = await open()
     const video = { videoWidth: 64, videoHeight: 64 } as HTMLVideoElement
     for (let i = 0; i < 2; i++) {
       const done = tracker.track(video, i + 1, 0, createFaceFrame(1))
@@ -378,6 +386,7 @@ describe('LiteRtFrameTracker (page side of the worker)', () => {
       await done
     }
     expect(warnings).toEqual(['LiteRT.js face tracking failed on a frame: boom'])
+    expect(codes).toEqual(['tracker'])
     const done = tracker.track(video, 3, 0, createFaceFrame(1))
     worker.onerror!({ message: 'out of memory', preventDefault() {} } as ErrorEvent)
     await expect(done).rejects.toThrow("The LiteRT.js face tracker's worker failed: out of memory.")
@@ -388,8 +397,9 @@ describe('LiteRtFrameTracker (page side of the worker)', () => {
   })
 
   it('passes on the warnings of the worker, and fails to open when the worker cannot start', async () => {
-    const { warnings } = await open({ crop: 'canvas', warnings: ['No WebGL2 on OffscreenCanvas in workers here: face crops on a 2D canvas (slower).'] })
+    const { warnings, codes } = await open({ crop: 'canvas', warnings: ['No WebGL2 on OffscreenCanvas in workers here: face crops on a 2D canvas (slower).'] })
     expect(warnings).toEqual(['No WebGL2 on OffscreenCanvas in workers here: face crops on a 2D canvas (slower).'])
+    expect(codes).toEqual(['tracker-fallback'])
 
     vi.stubGlobal('Worker', function Worker() {})
     const worker = new FakeWorker()

@@ -53,7 +53,7 @@ export function choosingFaceTracker(options: ChoosingTrackerOptions): FaceTracke
       const names = candidates.map((c) => c.name)
       const wanted = env.backend?.toLowerCase()
       const forced = wanted === undefined ? undefined : candidates.find((c) => c.name.toLowerCase() === wanted)
-      if (env.backend !== undefined && !forced) env.warn(`Unknown or unavailable face tracker backend "${env.backend}" (here: ${names.join(', ')}); choosing it by measuring.`)
+      if (env.backend !== undefined && !forced) env.warn(`Unknown or unavailable face tracker backend "${env.backend}" (here: ${names.join(', ')}); choosing it by measuring.`, undefined, 'tracker-backend')
       const stored = forced ? undefined : readStoredBackend(env.store?.get(), names)
       const first = forced ?? candidates.find((c) => c.name === stored?.backend)
       const order = first ? [first, ...candidates.filter((c) => c !== first)] : candidates
@@ -68,7 +68,7 @@ export function choosingFaceTracker(options: ChoosingTrackerOptions): FaceTracke
           failed.add(candidate.name)
           lastError = error
           const next = order.find((c) => !failed.has(c.name))
-          env.warn(`The ${candidate.name} face tracker could not start${next ? `; trying ${next.name}` : ''}: ${errorText(error)}`, error)
+          env.warn(`The ${candidate.name} face tracker could not start${next ? `; trying ${next.name}` : ''}: ${errorText(error)}`, error, next ? 'tracker-fallback' : 'tracker')
           continue
         }
         const rest = candidates.filter((c) => c !== candidate && !failed.has(c.name))
@@ -321,7 +321,7 @@ export class ChoosingFrameTracker implements FrameTracker {
     r.tracker.dispose()
     const next = this.#candidates.filter((c) => !this.#failed.has(c.name))
     if (next.length === 0) return Promise.reject(error)
-    this.#env.warn(`The ${r.candidate.name} face tracker failed (${errorText(error)}); switching to ${next[0]!.name}.`, error)
+    this.#env.warn(`The ${r.candidate.name} face tracker failed (${errorText(error)}); switching to ${next[0]!.name}.`, error, 'tracker-fallback')
     return this.#openFirst(next).then((opened) => {
       if (this.#disposed) return opened.tracker.dispose()
       this.#current = opened

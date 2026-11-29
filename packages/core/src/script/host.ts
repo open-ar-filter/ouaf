@@ -134,7 +134,8 @@ export interface ScriptHostOptions {
   seed: number
   /** Opens the sandbox (`openSandbox` in a browser). */
   connect(): Promise<ScriptConnection>
-  warn(message: string): void
+  /** Reports a warning about the script (`engine.on('warning')`): `script-slow`, or `script` for the others. */
+  warn(code: 'script' | 'script-slow', message: string): void
   /** Asynchronous failures: the sandbox did not start, `script-stopped`. */
   error(error: OuafError): void
   /** `f.emit(name, data)`. */
@@ -335,7 +336,7 @@ export class ScriptHost {
       this.#slowFrames++
       if (this.#slowFrames >= 30 && !this.#warnedSlow) {
         this.#warnedSlow = true
-        this.#o.warn(`Filter "${this.#o.filterId}": the script answers more slowly than the frame rate; its commands are late (spec §12.7).`)
+        this.#o.warn('script-slow', `Filter "${this.#o.filterId}": the script answers more slowly than the frame rate; its commands are late (spec §12.7).`)
       }
       return
     }
@@ -513,10 +514,10 @@ export class ScriptHost {
     if (this.#warned.has(key) || this.#warned.size > MAX_SCRIPT_WARNINGS) return
     this.#warned.add(key)
     if (this.#warned.size > MAX_SCRIPT_WARNINGS) {
-      this.#o.warn(`Filter "${this.#o.filterId}": more than ${MAX_SCRIPT_WARNINGS} different warnings; the next ones are dropped.`)
+      this.#o.warn('script', `Filter "${this.#o.filterId}": more than ${MAX_SCRIPT_WARNINGS} different warnings; the next ones are dropped.`)
       return
     }
-    this.#o.warn(cut(`Filter "${this.#o.filterId}": ${message}`))
+    this.#o.warn('script', cut(`Filter "${this.#o.filterId}": ${message}`))
   }
 
   /**

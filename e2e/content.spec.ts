@@ -228,9 +228,11 @@ test('a script sets src and lut to declared assets, and null restores the manife
 
   // A name that is not a declared asset of the right kind: ignored with a warning, the sticker unchanged.
   await send('src', 'invert')
-  await expect.poll(() => page.evaluate(() => window.ouaf!.warnings), POLL).toEqual([
-    expect.stringMatching(/\.set\(\{ src: "invert" \}\) on layer "scripted": no asset named "invert" is declared in "assets" as an image, spritesheet or video; ignored/),
-  ])
+  await expect.poll(() => page.evaluate(() => window.ouaf!.warnings), POLL).toEqual([{
+    code: 'script',
+    message: expect.stringMatching(/\.set\(\{ src: "invert" \}\) on layer "scripted": no asset named "invert" is declared in "assets" as an image, spritesheet or video; ignored/),
+    filter: expect.any(String),
+  }])
   expect(near(await scripted(), [0, 0, 255], 12)).toBe(true)
   expect(await page.evaluate(() => window.ouaf!.errors)).toEqual([])
 })

@@ -137,7 +137,8 @@ export async function openLiteRtTracker(config: TrackerConfig, env: TrackerEnv, 
     worker.terminate()
     throw err
   }
-  for (const w of ready.warnings) env.warn(w)
+  // The worker's warnings are its fallbacks (face crops on a 2D canvas).
+  for (const w of ready.warnings) env.warn(w, undefined, 'tracker-fallback')
   const tracker = new LiteRtFrameTracker(worker, ready.crop, transfer, config, env, options.queue ?? true, options.frames ?? 'track')
   tracker.readback = ready.readback
   return tracker
@@ -353,7 +354,7 @@ export class LiteRtFrameTracker implements FrameTracker {
       this.#worker.postMessage({ type: 'stream', readable } satisfies ToWorker, [readable as unknown as Transferable])
     } catch (err) {
       this.#streamOff = true
-      this.#warnOnce(`The face tracker reads the camera through the video element: ${err instanceof Error ? err.message : String(err)}`)
+      this.#warnOnce(`The face tracker reads the camera through the video element: ${err instanceof Error ? err.message : String(err)}`, 'tracker-fallback')
       return false
     }
     this.#streamTrack = track
@@ -441,7 +442,7 @@ export class LiteRtFrameTracker implements FrameTracker {
   #onResult(msg: ResultMessage): void {
     const receivedAt = performance.now()
     const receivedWall = wallNow()
-    for (const w of msg.warnings) this.#env.warn(w)
+    for (const w of msg.warnings) this.#env.warn(w, undefined, 'tracker-fallback')
     const flight = this.#flights.get(msg.id)
     if (!flight) {
       this.#free.push(msg.buffer)
@@ -456,7 +457,7 @@ export class LiteRtFrameTracker implements FrameTracker {
       // From now on frames are captured from the video element; this one is lost.
       this.#streamOff = true
       this.#streamTrack = undefined
-      this.#warnOnce(`The face tracker reads the camera through the video element: ${msg.streamUnusable}.`)
+      this.#warnOnce(`The face tracker reads the camera through the video element: ${msg.streamUnusable}.`, 'tracker-fallback')
       this.#free.push(msg.buffer)
       this.#lost(flight)
       return
@@ -545,10 +546,10 @@ export class LiteRtFrameTracker implements FrameTracker {
     claim?.reject(error)
   }
 
-  #warnOnce(message: string): void {
+  #warnOnce(message: string, code: 'tracker' | 'tracker-fallback' = 'tracker'): void {
     if (this.#warned.has(message)) return
     this.#warned.add(message)
-    this.#env.warn(message)
+    this.#env.warn(message, undefined, code)
   }
 }
 

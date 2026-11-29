@@ -69,12 +69,15 @@ function fakeMediaPipe(delegate: Delegate, options: { mode?: RunningMode; reconf
 function env(options: { backend?: string; stored?: unknown } = {}) {
   const warnings: string[] = []
   const causes: unknown[] = []
+  /** The codes of `warnings` (#229). */
+  const codes: string[] = []
   let stored = options.stored
   const e: TrackerEnv = {
     assetsBaseUrl: 'https://cdn.test/ouaf/',
-    warn: (m, cause) => {
+    warn: (m, cause, code = 'tracker') => {
       warnings.push(m)
       causes.push(cause)
+      codes.push(code)
     },
     ...(options.backend !== undefined ? { backend: options.backend } : {}),
     store: { get: () => stored, set: (v) => void (stored = v) },
@@ -83,6 +86,7 @@ function env(options: { backend?: string; stored?: unknown } = {}) {
     env: e,
     warnings,
     causes,
+    codes,
     get stored() {
       return stored
     },
@@ -142,6 +146,7 @@ describe('mediaPipeFaceTracker.create (spec §16.4)', () => {
     mocks.createFaceTracker.mockImplementation(async (o) => fakeMediaPipe(o.delegate!).tracker)
     const e = env({ backend: 'litert' })
     const t = await mediaPipeFaceTracker.create(CONFIG, e.env)
+    expect(e.codes).toEqual(['tracker-backend'])
     expect(e.warnings).toEqual(['Unknown tracker backend "litert" (MediaPipe: CPU or GPU): choosing it by measuring.'])
     expect(t.backend).toEqual({ name: 'GPU', source: 'pending' })
   })

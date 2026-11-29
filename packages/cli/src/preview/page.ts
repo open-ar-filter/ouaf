@@ -171,7 +171,7 @@ async function render(job: PreviewJob): Promise<PreviewPageOutcome> {
   })
   let stats: EngineStats | undefined
   engine.on('stats', (s) => (stats = s))
-  engine.on('warning', (w) => warnings.push(w.filter ? `${w.filter}: ${w.message}` : w.message))
+  engine.on('warning', (w) => warnings.push(`${w.filter ? `${w.filter}: ` : ''}${w.message} (${w.code})`))
   engine.on('error', (e) => errors.push(e.message))
 
   let last: Frame | undefined

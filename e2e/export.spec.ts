@@ -242,8 +242,8 @@ test('an audio track that cannot be copied is left out with a warning', async ({
     const at = new TextDecoder('latin1').decode(source).indexOf('mp4a')
     source.set([0x74, 0x77, 0x6f, 0x73], at) // "twos"
     const clip = await core.OfflineVideoSource.open(source)
-    const warnings: string[] = []
-    const off = engine.on('warning', (w) => warnings.push(w.message))
+    const warnings: Array<{ code: string; message: string }> = []
+    const off = engine.on('warning', (w) => warnings.push(w))
     const blob = await engine.export(clip).done
     off()
     clip.dispose()
@@ -252,6 +252,8 @@ test('an audio track that cannot be copied is left out with a warning', async ({
   expect(result.audio).toBeUndefined()
   expect(result.audioError).toBe('Unsupported audio codec "twos" (supported: AAC, Opus, FLAC).')
   // Only the audio warning: a slow CI machine may add a performance one.
-  expect(result.warnings.filter((w) => w.includes('audio'))).toEqual([expect.stringContaining('the audio track cannot be copied (Unsupported audio codec "twos"')])
+  expect(result.warnings.filter((w) => w.code === 'export-no-audio')).toEqual([
+    { code: 'export-no-audio', message: expect.stringContaining('the audio track cannot be copied (Unsupported audio codec "twos"') },
+  ])
   expect(result.copied).toBeUndefined()
 })

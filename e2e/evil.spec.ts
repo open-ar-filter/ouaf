@@ -159,7 +159,7 @@ test.describe('the script sandbox', () => {
     const state = await page.evaluate(() => ({
       polluted: (({}) as Record<string, unknown>).polluted ?? (Object.prototype as unknown as Record<string, unknown>).polluted ?? null,
       warnings: window.ouaf!.warnings.length,
-      longest: Math.max(0, ...window.ouaf!.warnings.map((w) => w.length)),
+      longest: Math.max(0, ...window.ouaf!.warnings.map((w) => w.message.length)),
     }))
     // No prototype pollution, no oversized emit delivered, at most 60 emits a second, and a bounded number of short
     // warnings. Nothing stopped the script: it only sent what the host ignores.
@@ -233,7 +233,9 @@ test.describe('denial of service', () => {
     await send(page, 'emit')
     await expect.poll(() => received(page, 'done'), POLL).toHaveLength(1)
     expect(await received(page, 'bomb')).toEqual([])
-    expect(await page.evaluate(() => window.ouaf!.warnings.join('\n'))).toMatch(/larger than 64 KB; dropped/)
+    const warnings = await page.evaluate(() => window.ouaf!.warnings)
+    expect(warnings.map((w) => w.code)).toContain('script')
+    expect(warnings.map((w) => w.message).join('\n')).toMatch(/larger than 64 KB; dropped/)
     expect(await errors(page)).toEqual([])
   })
 })

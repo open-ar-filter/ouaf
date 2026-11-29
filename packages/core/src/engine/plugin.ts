@@ -167,7 +167,11 @@ export interface FaceTrackerImpl {
  */
 export interface TrackerEnv {
   readonly assetsBaseUrl: string
-  warn(message: string, cause?: unknown): void
+  /**
+   * Reports a non-fatal problem to the host (`engine.on('warning')`), with the code `tracker` unless another one says
+   * more: `tracker-fallback` (a slower path is used instead), `tracker-backend` (the backend the host forced is unknown).
+   */
+  warn(message: string, cause?: unknown, code?: 'tracker' | 'tracker-fallback' | 'tracker-backend'): void
   /** Backend forced by the host (`EngineOptions.trackerBackend`); undefined: the tracker chooses (spec §16.4). */
   readonly backend?: string
   /**

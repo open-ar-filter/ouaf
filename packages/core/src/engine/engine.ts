@@ -43,7 +43,7 @@ import { Emitter } from './emitter.ts'
 import { messagePayload } from './messages.ts'
 import { Outputs, type OutputStreamOptions, type RecordOptions, type Recording, type SnapshotOptions } from './outputs.ts'
 import { checkEncodingOptions, FrameEncoder, type VideoEncodingOptions } from './frame-encoder.ts'
-import { GpuContextLostError, GpuStalledError, IncompatibleSourceError, OuafError, disposedError } from './errors.ts'
+import { GpuContextLostError, GpuStalledError, IncompatibleSourceError, OuafError, disposedError, type OuafWarningCode } from './errors.ts'
 import { GpuWatchdog, type GpuFences } from './gpu-watchdog.ts'
 import { FilterInstance, bindingParams, createHandle, loadFilter, scriptSeed, type FilterHandle, type FilterLoadEnv } from './filter.ts'
 import type { FrameContext, LayerContext, LayerInstance, LayerTypeImpl, ObjectLayer, PassLayer } from './layer-type.ts'
@@ -271,6 +271,9 @@ export interface PerformanceEvent {
 
 /** `engine.on('warning')`: a problem the engine went on after (a throwing listener, a layer or tracker warning…). */
 export interface EngineWarning {
+  /** What happened: a stable code (#229), to react to a warning without reading its message. */
+  code: OuafWarningCode
+  /** For people: what happened and what the engine did instead. It may change between versions; the code does not. */
   message: string
   /** Filter concerned, when there is one. */
   filter?: string
@@ -357,7 +360,7 @@ export class Engine {
   // call it again, without end.
   #events = new Emitter<EngineEvents>((error, event) => {
     if (event === 'warning') console.error('[ouaf] A warning listener threw:', error)
-    else this.#warn(`An event listener threw: ${String(error)}`)
+    else this.#warn('listener', `An event listener threw: ${String(error)}`)
   })
   #compositor: Compositor
   #outputs = new Outputs()
@@ -482,7 +485,7 @@ export class Engine {
       impl,
       env: {
         assetsBaseUrl: this.assetsBaseUrl,
-        warn: (message) => this.#warn(message),
+        warn: (message, _cause, code) => this.#warn(code ?? 'tracker', message),
         ...(options.trackerBackend ? { backend: options.trackerBackend } : {}),
         // The measured backend choice stays on the device (spec §16.4, §15).
         store: localBackendStore(`${BACKEND_STORE_PREFIX}${ENGINE_VERSION}:${impl?.id ?? 'none'}`),
@@ -1130,7 +1133,7 @@ export class Engine {
     }
     const frameRate = clip.duration > 0 ? clip.frameCount / clip.duration : 30
     const audio = options.audio === false ? undefined : clip.audioSamples()
-    if (options.audio !== false && clip.audioError) this.#warn(`${clip.label}: the audio track cannot be copied (${clip.audioError}); the export has no sound.`)
+    if (options.audio !== false && clip.audioError) this.#warn('export-no-audio', `${clip.label}: the audio track cannot be copied (${clip.audioError}); the export has no sound.`)
     let frames = 0
     let last = 0
     try {
@@ -1157,7 +1160,7 @@ export class Engine {
           try {
             options.onProgress({ frame: frames, frames: clip.frameCount, time: frame.time })
           } catch (error) {
-            this.#warn(`An export progress callback threw: ${String(error)}`)
+            this.#warn('listener', `An export progress callback threw: ${String(error)}`)
           }
         }
         if (this.#feed !== feed) throw stopped()
@@ -1380,6 +1383,7 @@ export class Engine {
       void this.#updateTracking()
     }
     this.#warn(
+      'gpu-context-lost',
       `The GPU context was lost${suspects.length ? `; disabled ${suspects.map((f) => `"${f.manifest.id}"`).join(', ')}, whose shader was drawing` : ''}. Rendering resumes when the browser restores the context.`,
     )
     for (const f of suspects) this.#error(new GpuContextLostError(f.manifest.id))
@@ -1520,6 +1524,7 @@ export class Engine {
     this.#heavyWarned = true
     const ids = this.#stack.filter((f) => f.active).map((f) => `"${f.manifest.id}"`)
     this.#warn(
+      'heavy-stack',
       `The filter stack${ids.length ? ` (${ids.join(', ')})` : ''} takes ${frameMs.toFixed(1)} ms per frame on the main thread, ` +
         `${Math.round((100 * frameMs) / budget)} % of the ${budget.toFixed(1)} ms between frames at ${fps.toFixed(0)} fps: it may not keep up on this device.`,
     )
@@ -1543,7 +1548,7 @@ export class Engine {
       maxFaces: this.maxFaces,
       bindingData: this.#bindingData,
       seed: (filterId) => this.#filterSeed(filterId),
-      warn: (message) => this.#warn(message),
+      warn: (code, message, filter) => this.#warn(code, message, filter),
       error: (error) => this.#error(error),
     }
   }
@@ -1602,7 +1607,7 @@ export class Engine {
       seed: scriptSeed(filter.seed),
       connect: () => this.#openSandbox(`Filter "${id}"`),
       pairs: () => this.#pairData(filter),
-      warn: (message) => this.#warn(message, id),
+      warn: (code, message) => this.#warn(code, message, id),
       error: (error) => this.#error(error),
       // Canvas layers drawn by the script (spec §12.6), and the image assets it draws them with.
       canvases: (decl.draw ?? []).flatMap((drawId) => {
@@ -1658,6 +1663,7 @@ export class Engine {
     const backgroundOwner = withBackground.at(-1)
     if (withBackground.length > 1) {
       this.#warn(
+        'background-conflict',
         `Several filters draw a background (${withBackground.map((f) => f.manifest.id).join(', ')}): only the last one, "${backgroundOwner!.manifest.id}", is shown.`,
       )
     }
@@ -1812,7 +1818,7 @@ export class Engine {
       bindings: { data: this.#bindingData, params: bindingParams(params) },
       maxFaces: this.maxFaces,
       random: random.next,
-      warn: (message) => this.#warn(`Render pass "${impl.id}": ${message}`),
+      warn: (message) => this.#warn('render-pass', `Render pass "${impl.id}": ${message}`),
     }
     try {
       const instance = await impl.create(ctx)
@@ -1824,9 +1830,9 @@ export class Engine {
     }
   }
 
-  #warn(message: string, filter?: string): void {
-    if (this.#events.has('warning')) this.#events.emit('warning', filter ? { message, filter } : { message })
-    else console.warn(`[ouaf] ${message}`)
+  #warn(code: OuafWarningCode, message: string, filter?: string): void {
+    if (this.#events.has('warning')) this.#events.emit('warning', filter ? { code, message, filter } : { code, message })
+    else console.warn(`[ouaf] ${message} (${code})`)
   }
 
   #error(error: unknown): void {

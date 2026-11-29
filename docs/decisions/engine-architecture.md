@@ -34,7 +34,11 @@ is the package version, read from `package.json`.
 
 Errors are typed and carry a stable `code` (`OuafError` and subclasses: `InvalidManifestError` with the validator
 issues, `IncompatibleEngineError`, `MissingPluginError`, `IncompatibleSourceError`, `AssetError`, `InvalidParamError`,
-`PackageError`).
+`PackageError`). Warnings carry a stable `code` too (`EngineWarning.code`, `OuafWarningCode`, #229): `listener`,
+`export-no-audio`, `gpu-context-lost`, `heavy-stack`, `background-conflict`, `param-file-missing`, `param`, `layer`,
+`render-pass`, `tracker-backend`, `tracker-fallback`, `tracker`, `script-slow`, `script`; their message may change.
+A layer's `ctx.warn` gives `layer`; a tracker's `env.warn(message, cause, code)` gives `tracker` unless it says
+`tracker-fallback` or `tracker-backend`.
 A failed `addFilter`/`setFilters` leaves the stack unchanged. Compatibility (spec §17) is checked against
 `ENGINE_VERSION` (`1.0.0`, the format level implemented), not the package version.
 
