@@ -4,7 +4,7 @@
  */
 import { lstat, readdir, readFile, stat } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
-import { zipEntryType, type PackageEntryInfo } from '@ouaf/spec'
+import { PACKAGE_MAX_ARCHIVE_BYTES, zipEntryType, type PackageEntryInfo } from '@ouaf/spec'
 import { readZipEntries, readZipEntry, ZipError, type ZipEntry } from './zip.ts'
 
 export type EntryType = PackageEntryInfo['type']
@@ -84,7 +84,25 @@ export function zipSource(zip: Uint8Array, label: string): PackageSource {
 }
 
 export async function openZip(file: string, label = file): Promise<PackageSource> {
+  const size = (await stat(file)).size
+  if (size > PACKAGE_MAX_ARCHIVE_BYTES) return oversized(size, label)
   return zipSource(new Uint8Array(await readFile(file)), label)
+}
+
+/**
+ * An archive larger than `PACKAGE_MAX_ARCHIVE_BYTES`, which no package within the limits is (spec §3): left unread, as
+ * the engine does. Validation reports `package-too-large` from `archiveSize` and reads nothing (#225).
+ */
+function oversized(size: number, label: string): PackageSource {
+  return {
+    kind: 'zip',
+    label,
+    entries: [],
+    archiveSize: size,
+    read: async (path) => {
+      throw new SourceError('package-too-large', `${path}: the archive is too large to be read.`)
+    },
+  }
 }
 
 /** In-memory package, e.g. the output of `ouaf pack` before it is written, or test fixtures. */
@@ -121,6 +139,7 @@ export async function openPackage(input: string): Promise<PackageSource> {
   }
   if (st.isDirectory()) return openFolder(input)
   if (st.isFile()) {
+    if (st.size > PACKAGE_MAX_ARCHIVE_BYTES) return oversized(st.size, input)
     let bytes
     try {
       bytes = await readFile(input)

@@ -16,7 +16,7 @@ Most attack when the test sends them a host message, so that each attack starts 
 | [`loop`](loop/) | a synchronous loop, or an endless chain of microtasks, in a frame | stopped after 1 s, rendering goes on |
 | [`memory`](memory/) | allocates without bound (objects, array buffers), sends 32 MB messages | the page survives, the script is stopped; messages over 64 KB are dropped. On Chrome Android (not tested here) the heap bomb still crashes the page (#181) |
 | [`heavy-shader`](heavy-shader/) | a post shader that loops `iterations` times a pixel (a million by default) | disabled by the GPU watchdog (or after a GPU reset), rendering resumes (not yet on Chrome Android with a frame of minutes, [#217](https://github.com/open-ar-filter/ouaf/issues/217)) |
-| [`zip-bombs.ts`](zip-bombs.ts) | archives built by the test: entries that inflate past their declared size, over 50 MB declared, over 1000 entries, `..` and absolute paths, a symbolic link, a duplicate entry | refused with a `PackageError`, nothing loaded |
+| [`zip-bombs.ts`](zip-bombs.ts) | archives built by the test: entries that inflate past their declared size, over 50 MB declared (a manifest of 60 MB too), over 1000 entries, `..` and absolute paths, a symbolic link, a duplicate entry | refused with a `PackageError`, nothing loaded; `ouaf validate` reports the same code without reading past the declared sizes |
 
 The test sends the attacks' targets (the dev server's sink `/__evil__/…`, which records every request that reaches
 it, and `https://evil.invalid/`), and removes the playground page's own CSP: the sandbox must hold by itself.

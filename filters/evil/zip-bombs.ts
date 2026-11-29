@@ -4,7 +4,8 @@
  * committed: a few lines describe each one better than its bytes, and a lying header is easier to read here.
  *
  * Every one must be refused with a `PackageError` (directly, or as the cause of the `AssetError` of the asset that
- * cannot be read), before anything is inflated beyond the declared sizes.
+ * cannot be read), before anything is inflated beyond the declared sizes. `ouaf validate` reports each one with the
+ * same code, within the same bounds (`packages/cli/test/validate.test.ts`, #225).
  */
 import { crc32, deflateRawSync } from 'node:zlib'
 
@@ -91,6 +92,11 @@ export function zipBombs(): Record<string, ZipBomb> {
         { name: 'assets/a.bin', size: 30_000_000, raw: zeros(1000) },
         { name: 'assets/b.bin', size: 30_000_000, raw: zeros(1000) },
       ]),
+      reason: 'package-too-large',
+    },
+    // The manifest itself declares 60 MB, and inflates to it: refused from its declared size, before it is read (#225).
+    'manifest-declared-too-large': {
+      bytes: zip([{ name: 'manifest.json', size: 60_000_000, raw: zeros(60_000_000) }]),
       reason: 'package-too-large',
     },
     'too-many-entries': {
