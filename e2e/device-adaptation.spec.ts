@@ -110,14 +110,26 @@ test('the stress demo under slow tracking: degraded in order, hidden, shown agai
   // The device frees up later (see the first test): shown again, then the capabilities come back.
   await page.waitForTimeout(await page.evaluate(() => window.ouaf!.core.DEFAULT_GOVERNOR_TUNING.hiddenBaselineMs + 1000))
   await page.evaluate(() => (window.ouaf!.throttle.ms = 0))
-  // The rate is measured over a sliding window: up to 15 s for it to settle. Shown again takes a predicted 14 Hz with
-  // the filter drawn; a margin for what drawing stress costs.
-  const rate = (min: number) =>
-    expect
-      .poll(() => page.evaluate(() => window.ouaf!.engine.performance.trackingHz), { timeout: 15_000, intervals: [1000] })
-      .toBeGreaterThanOrEqual(min)
-      .then(() => true, () => false)
-  const fast = await rate(17)
+  // Shown again takes a predicted 14 Hz with the filter drawn; 17 Hz leaves a margin for what drawing stress costs.
+  // The rate is measured over a 3 s sliding window that restarts at each governor change (here at once: MediaPipe gets
+  // the blendshapes back with the throttle off). Just after a restart it covers two or three results and can read far
+  // above the settled rate (#220: one reading ≥ 17 Hz, then 6.5 Hz), so fast means 17 Hz on 5 consecutive readings
+  // 1 s apart, longer than the window. Already shown is fast enough (the show restarts the window too).
+  let streak = 0
+  const fast = await expect
+    .poll(
+      async () => {
+        const { hz, shown } = await page.evaluate(() => ({
+          hz: window.ouaf!.engine.performance.trackingHz,
+          shown: !window.ouaf!.engine.filters[0]!.suspended,
+        }))
+        streak = hz >= 17 ? streak + 1 : 0
+        return shown || streak >= 5
+      },
+      { timeout: 25_000, intervals: [1000] },
+    )
+    .toBe(true)
+    .then(() => true, () => false)
   const hz = await page.evaluate(() => window.ouaf!.engine.performance.trackingHz)
   console.log(await stats('throttle off'))
   test.skip(!fast, `this machine tracks the stress demo at ${hz.toFixed(1)} Hz without throttle: too slow to check the recovery`)
