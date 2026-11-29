@@ -4,7 +4,6 @@
  * and their coverage there is held to `BROWSER_THRESHOLD` (report.ts). Keep this list to such modules only.
  */
 export const BROWSER_ONLY = [
-  'packages/core/src/engine/engine.ts', // creates the compositor, hence a WebGLRenderer, in its constructor
   'packages/core/src/engine/compositor.ts', // three.js WebGLRenderer and render targets
   'packages/core/src/litert/pipeline.ts', // LiteRT.js models on WebGPU / Wasm, in the tracking worker
   'packages/core/src/litert/face.worker.ts', // the tracking worker itself

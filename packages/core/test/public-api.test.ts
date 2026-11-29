@@ -53,7 +53,7 @@ const ENTRIES: Record<string, { file: string; names: string[] }> = {
   '@ouaf/core/internal': {
     file: 'packages/core/src/internal.ts',
     names: [
-      'ANCHOR_DEFAULT_FOLLOW', 'BACKEND_STORE_PREFIX', 'ExpressionEventDetector', 'FaceFrameView', 'FaceTracker',
+      'ANCHOR_DEFAULT_FOLLOW', 'BACKEND_STORE_PREFIX', 'EngineInternals', 'EngineView', 'ExpressionEventDetector', 'FaceFrameView', 'FaceTracker',
       'FaceTrackerOptions', 'FrameScheduler', 'GeometrySignals', 'LANDMARK_ANCHOR_NAMES', 'LandmarkAnchor',
       'LiteRtTrackerOptions', 'MAIN_THREAD_WEIGHT', 'Mp4AudioTrack', 'Mp4Sample', 'Mp4VideoTrack', 'ParamError',
       'Renderer', 'RendererOptions', 'SIGNAL', 'SelectOptions', 'TrackingThrottle', 'VideoFrameInfo', 'VideoToClip',

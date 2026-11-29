@@ -20,35 +20,38 @@
  *   every run gives the same images.
  */
 import { resolveBuiltin } from '@ouaf/builtins'
-import { DEFAULT_SCRIPT_USES, createRegistry, extendRegistry, type ScriptUse, type SpecRegistry, type Stage } from '@ouaf/spec'
-import { BLENDSHAPES_STRIDE, createFaceFrame, type FaceFrame } from '../face.ts'
+import { createRegistry, extendRegistry, type SpecRegistry, type Stage } from '@ouaf/spec'
+import { createFaceFrame, type FaceFrame } from '../face.ts'
 import { FrameScheduler, type VideoFrameInfo } from '../scheduler.ts'
 import type { VideoSource } from '../video-source.ts'
 import { OfflineVideoSource } from '../offline-video.ts'
 import { assertReadable, describeImage, isCanvas, isFrameImage, isSecurityError, taintedError, type FrameImage } from '../frame-image.ts'
 import { checkSeed, deriveSeed, FILE_SOURCE_SEED, randomSeed, SeededRandom } from '../random.ts'
 import type { FitMode } from '../viewport.ts'
-import { FaceIdentityTracker, FaceSmoother } from '../anchoring/index.ts'
-import { GeometrySignals, PairGeometry, blendshapeSignals, createSignals, maxEyeSignals, readExpressionSignals } from '../expressions/index.ts'
-import { Matrix4 } from 'three'
-import { DeviceGovernor, type Capability, type GovernorMeasures, type GovernorTuning, type PerformanceState } from './governor.ts'
+import type { Capability, GovernorTuning, PerformanceState } from './governor.ts'
 import { BACKEND_STORE_PREFIX, localBackendStore } from './backend-choice.ts'
-import { ResolutionGovernor, type ResolutionTuning } from './resolution-governor.ts'
+import type { ResolutionTuning } from './resolution-governor.ts'
 import { FaceAnchors } from './anchor-provider.ts'
 import { CORE_LOADERS, memorySource, urlSource, type AssetLoader, type FilterSource, type LoaderKind, type PreloadedAssets } from './assets.ts'
 import { fetchPackage, isPackageUrl, packageSource } from './package.ts'
 import { builtinPlugins } from './builtin.ts'
-import { Compositor, type StagePasses } from './compositor.ts'
+import { Compositor, type CompositorOptions, type EngineView, type StagePasses } from './compositor.ts'
 import { Emitter } from './emitter.ts'
 import { messagePayload } from './messages.ts'
 import { Outputs, type OutputStreamOptions, type RecordOptions, type Recording, type SnapshotOptions } from './outputs.ts'
-import { checkEncodingOptions, FrameEncoder, type VideoEncodingOptions } from './frame-encoder.ts'
-import { GpuContextLostError, GpuStalledError, IncompatibleSourceError, OuafError, disposedError, type OuafWarningCode } from './errors.ts'
-import { GpuWatchdog, type GpuFences } from './gpu-watchdog.ts'
-import { FilterInstance, bindingParams, createHandle, loadFilter, scriptSeed, type FilterHandle, type FilterLoadEnv } from './filter.ts'
+import { checkEncodingOptions, type VideoEncodingOptions } from './frame-encoder.ts'
+import { IncompatibleSourceError, OuafError, disposedError, type OuafWarningCode } from './errors.ts'
+import type { GpuFences } from './gpu-watchdog.ts'
+import { FilterInstance, bindingParams, createHandle, loadFilter, type FilterHandle, type FilterLoadEnv } from './filter.ts'
 import type { FrameContext, LayerContext, LayerInstance, LayerTypeImpl, ObjectLayer, PassLayer } from './layer-type.ts'
 import { FaceBindingData } from '../bindings/index.ts'
 import { ParamStore } from '../params/index.ts'
+import { Adaptation } from './adaptation.ts'
+import { FaceEvents } from './face-events.ts'
+import { runCanvas, runExport, runOffline, runStill, scriptsSettled, type Feed, type FeedHost } from './feeds.ts'
+import { GpuGuard } from './gpu-guard.ts'
+import { startScript, type ScriptEnv } from './script-wiring.ts'
+import { FrameStats, HeavyStackCheck, heavyStackMessage } from './stats.ts'
 import type {
   EventSourceImpl,
   FaceTrackerImpl,
@@ -59,23 +62,17 @@ import type {
   SourceImpl,
 } from './plugin.ts'
 import { TrackingHub } from './tracking.ts'
-import { FrameDataBuilder, type FrameDataSource } from '../script/frame-data.ts'
-import { ScriptHost } from '../script/host.ts'
+import type { FrameDataSource } from '../script/frame-data.ts'
 import { openSandbox } from '../script/sandbox.ts'
-import { scriptFonts } from '../layers/canvas/script-fonts.ts'
-import { scriptImages } from '../layers/canvas/script-images.ts'
+
+export { CONTEXT_LOSS_WINDOW_MS } from './gpu-guard.ts'
+export { REDUCED_ANALYSIS_SCALE } from './adaptation.ts'
 
 /**
  * Version used for compatibility checks (spec §17): the format level this engine implements. Filters declare a
  * range on it (`"engine": "^1"`, the default). Distinct from the package version.
  */
 export const ENGINE_VERSION = '1.0.0'
-
-/**
- * When the GPU context is lost, filters whose author shader was drawn within this delay (ms) are disabled (spec §11).
- * A GPU hang is detected by the browser's watchdog seconds after the draw that caused it.
- */
-export const CONTEXT_LOSS_WINDOW_MS = 5000
 
 /** Options of `createEngine`. */
 export interface EngineOptions {
@@ -143,24 +140,6 @@ export interface EngineOptions {
    */
   trackerBackend?: string
 }
-
-/** Analysis resolution while the governor has dropped it (spec §16.2), relative to the frame. */
-export const REDUCED_ANALYSIS_SCALE = 0.5
-/** A pause between frames longer than this (ms) restarts the measure of the tracking rate (background tab…). */
-const GOVERNOR_PAUSE_MS = 1500
-/**
- * The first results of a tracker are slow (model warm-up: a worker tracker gave 7.4 Hz for its first results on the
- * Redmi Note 11S): when the governor starts, the results of this first period (ms) are not counted (spec §16.3).
- */
-const TRACKER_WARMUP_MS = 1000
-/** The governor is consulted at most this often (ms). */
-const GOVERNOR_PERIOD_MS = 100
-/**
- * Heavy stack (#34): the engine's main-thread time per frame above this share of the frame interval, for
- * `HEAVY_STACK_WINDOWS` stats windows in a row, gives one warning per stack change.
- */
-const HEAVY_STACK_LOAD = 0.5
-const HEAVY_STACK_WINDOWS = 3
 
 /** How the engine runs a source (spec §12.1): see `Engine.regime`. */
 export type SourceRegime = 'live' | 'file'
@@ -334,17 +313,18 @@ export interface FilterSpec {
  */
 export type SourceInput = VideoSource | HTMLVideoElement | FrameImage | OfflineVideoSource | object
 
-/** What drives the frames of the current source. Async loops stop when `Engine.#feed` is no longer theirs. */
-type Feed =
-  /** `owned`: the engine created the source (a source plugin) and disposes it when it stops. */
-  | { readonly kind: 'video'; readonly source: VideoSource; readonly scheduler: FrameScheduler; readonly owned: boolean }
-  | { readonly kind: 'canvas'; readonly canvas: HTMLCanvasElement | OffscreenCanvas; raf: number }
-  | { readonly kind: 'still'; readonly image: FrameImage; raf: number }
-  | { readonly kind: 'offline'; readonly source: OfflineVideoSource }
-  | { readonly kind: 'push' }
-
-/** Frames between two checks that a live canvas is still readable (it can become tainted at any time). */
-const CANVAS_CHECK_FRAMES = 60
+/**
+ * Construction hooks of the engine (#233), for tests: not part of the public API (`@ouaf/core/internal`). Hosts call
+ * `createEngine(options)`.
+ */
+export interface EngineInternals {
+  /** Creates the compositor. Default: a `Compositor`, which needs WebGL2; Node tests pass a fake without WebGL. */
+  compositor?: (options: CompositorOptions) => EngineView
+  /** The GPU context's fences, for the GPU watchdog. Default: the context of the compositor's renderer. */
+  gpu?: GpuFences
+  /** True while the page is hidden (a GPU context loss is then not blamed on a filter). Default: `document`. */
+  hidden?: () => boolean
+}
 
 /**
  * The engine: renders a source with a stack of filters on a canvas (`createEngine`; the public API is described in
@@ -362,24 +342,11 @@ export class Engine {
     if (event === 'warning') console.error('[ouaf] A warning listener threw:', error)
     else this.#warn('listener', `An event listener threw: ${String(error)}`)
   })
-  #compositor: Compositor
+  #compositor: EngineView
   #outputs = new Outputs()
   #anchors: FaceAnchors
-  /** Stable face ids (spec §5.4), smoothing and prediction of the tracking results (#13). */
-  #identity: FaceIdentityTracker
-  #smoother: FaceSmoother
-  /** Smoothed latest result, and the same predicted to the displayed frame (what layers and bindings read). */
-  #smoothed: FaceFrame
-  #drawn: FaceFrame
-  #seenResults = 0
-  /** Expression signals of the latest result, shared by every filter's detector (spec §13). */
-  #signals: Float32Array
-  /** Expression signals from the landmark geometry while blendshapes are dropped (spec §13, §16.2). */
-  #geometry: GeometrySignals
-  #geometrySignals: Float32Array
-  /** Pairs of faces of the displayed frame (spec §12.4), measured when a filter's script asks for them. */
-  #pairs: PairGeometry
-  #pairMatrix = new Matrix4()
+  /** Face ids, smoothing, expression and pair events of the tracking results (spec §5.4, §13). */
+  #faceEvents: FaceEvents
   #bindingData = new FaceBindingData(createFaceFrame(1))
   #tracking: TrackingHub
   #fetch: typeof fetch
@@ -405,6 +372,8 @@ export class Engine {
   /** Media time of the last frame of a file source (NaN: none yet), to detect a new run (loop, seek back). */
   #lastTime = Number.NaN
   #scratch: OffscreenCanvasRenderingContext2D | null | undefined
+  /** What the source loops use of the engine (`feeds.ts`). */
+  #feedHost: FeedHost
   #passes: { [S in 'background' | 'face' | 'warp' | 'color']: PassLayer[] } = { background: [], face: [], warp: [], color: [] }
   #objects: ObjectLayer[] = []
   #frame: { -readonly [K in keyof FrameContext]: FrameContext[K] }
@@ -413,46 +382,23 @@ export class Engine {
   /** Overrides how a script's sandbox is opened (tests). */
   #openSandbox: typeof openSandbox
   #lastNow = -1
-  #statsStart = 0
-  #statsFrames = 0
-  #statsMs = 0
-  /** `frameMs` of the last stats period, for the device governor (`GovernorMeasures.frameMs`); NaN before the first. */
-  #frameMs = Number.NaN
-  #statsMaxMs = 0
-  #statsTrackMs = 0
+  /** Main-thread time per frame, over windows of a second (`stats`), and the heavy-stack warning (#34). */
+  #stats = new FrameStats()
+  #heavy = new HeavyStackCheck()
   /** Main-thread time of the tracker call of the frame being drawn (ms). */
   #frameTrackMs = 0
-  /** Stats windows in a row over the heavy-stack load, and whether this stack was warned about (#34). */
-  #heavyWindows = 0
-  #heavyWarned = false
-  /** Device governor (spec §16); undefined when `adaptation` is off. */
-  #governor: DeviceGovernor | undefined
-  /** Adaptive rendering resolution (spec §16.5); undefined when off. */
-  #resolution: ResolutionGovernor | undefined
-  #performance: PerformanceEvent = { state: 'ok', dropped: [], trackingHz: 0 }
-  /** Capabilities the enabled stack may lose (recomputed on stack changes). */
-  #droppable = new Set<Capability>()
-  /** `#droppable` less what the tracker cannot shed (`FrameTracker.sheds`): what the governor may drop. */
-  #governable = new Set<Capability>()
-  /** Faces looked for while the extra faces are dropped: the faces tracked when they were. */
-  #reducedFaces = 1
-  #governedAt = Number.NaN
-  readonly #governorMeasures: GovernorMeasures = {}
-  readonly #recovery = new Float64Array(2)
-  /** End of the tracker's warm-up when the governor (re)starts (NaN: none). */
-  #warmupUntil = Number.NaN
+  /** Device adaptation (spec §16): the tracking needs, the governor, the adaptive resolution. */
+  #adaptation: Adaptation
   #disposed = false
-  #contextLost = false
-  /** Blames the filters whose shaders keep the GPU busy for seconds (spec §11, §15.5). */
-  #gpuWatchdog!: GpuWatchdog<FilterInstance>
-  /** Filters whose author shaders draw in the frame being rendered. */
-  readonly #authorDraws: FilterInstance[] = []
+  /** Author shaders and the GPU: the watchdog, context losses (spec §11, §15.5). */
+  #gpu: GpuGuard<FilterInstance>
   /** Counts the changes of source: a `setSource` that awaits gives up when another change came meanwhile. */
   #sourceRequest = 0
   #onContextLost = (event: Event) => this.#contextLostHandler(event)
   #onContextRestored = () => this.#contextRestoredHandler()
 
-  constructor(options: EngineOptions) {
+  /** `internals`: test hooks (`EngineInternals`); hosts use `createEngine(options)`. */
+  constructor(options: EngineOptions, internals: EngineInternals = {}) {
     const maxFaces = options.maxFaces ?? 1
     if (!Number.isInteger(maxFaces) || maxFaces < 1 || maxFaces > 16) throw new RangeError(`maxFaces must be an integer from 1 to 16, got ${maxFaces}`)
     this.maxFaces = maxFaces
@@ -460,21 +406,22 @@ export class Engine {
     this.#fetch = options.fetch ?? ((input, init) => fetch(input, init))
     this.#seedOption = options.seed === undefined ? undefined : checkSeed(options.seed)
     this.registry = createRegistry()
-    this.#compositor = new Compositor({ canvas: options.canvas, fit: options.fit, scale: options.scale, width: options.width, height: options.height })
+    const compositorOptions: CompositorOptions = { canvas: options.canvas, fit: options.fit, scale: options.scale, width: options.width, height: options.height }
+    this.#compositor = internals.compositor ? internals.compositor(compositorOptions) : new Compositor(compositorOptions)
     this.#compositor.capture = this.#outputs
-    this.#gpuWatchdog = new GpuWatchdog<FilterInstance>({
-      gl: this.#compositor.renderer.getContext() as unknown as GpuFences,
-      stalled: (filters, ms) => this.#gpuStalled(filters, ms),
+    this.#gpu = new GpuGuard<FilterInstance>({
+      gl: internals.gpu ?? (this.#compositor.renderer.getContext() as unknown as GpuFences),
+      stack: () => this.#stack,
+      disable: () => {
+        this.#stackChanged()
+        void this.#updateTracking()
+      },
+      warn: (code, message) => this.#warn(code, message),
+      error: (error) => this.#error(error),
+      ...(internals.hidden ? { hidden: internals.hidden } : {}),
     })
     this.#anchors = new FaceAnchors(createFaceFrame(1), this.#compositor.camera)
-    this.#identity = new FaceIdentityTracker({ maxFaces })
-    this.#smoother = new FaceSmoother(this.#identity)
-    this.#smoothed = createFaceFrame(maxFaces)
-    this.#drawn = createFaceFrame(maxFaces)
-    this.#signals = createSignals(maxFaces)
-    this.#geometry = new GeometrySignals(maxFaces)
-    this.#geometrySignals = createSignals(maxFaces)
-    this.#pairs = new PairGeometry(maxFaces)
+    this.#faceEvents = new FaceEvents(maxFaces, this.#bindingData)
     for (const loader of CORE_LOADERS) for (const kind of loader.kinds) this.#loaders.set(kind, loader)
 
     for (const plugin of options.builtins === false ? [] : builtinPlugins()) this.use(plugin)
@@ -527,10 +474,41 @@ export class Engine {
     }
     const sandboxUrl = options.sandboxUrl
     this.#openSandbox = options.openSandbox ?? ((label) => openSandbox(label, sandboxUrl === undefined ? {} : { url: sandboxUrl }))
-    const adaptation = options.adaptation ?? true
-    if (adaptation !== false) this.#governor = new DeviceGovernor(adaptation === true ? {} : adaptation)
-    const resolution = adaptation === false ? false : (options.adaptiveResolution ?? true)
-    if (resolution !== false) this.#resolution = new ResolutionGovernor(resolution === true ? {} : resolution)
+    this.#adaptation = new Adaptation({
+      adaptation: options.adaptation,
+      adaptiveResolution: options.adaptiveResolution,
+      maxFaces,
+      tracking: this.#tracking,
+      stack: () => this.#stack,
+      stackChanged: () => this.#stackChanged(),
+      performance: (event) => {
+        if (this.#events.has('performance')) this.#events.emit('performance', event)
+      },
+      setRenderScale: (scale) => this.#compositor.setRenderScale(scale),
+      error: (error) => this.#error(error),
+    })
+    this.#feedHost = {
+      get feed() {
+        return engine.#feed
+      },
+      get disposed() {
+        return engine.#disposed
+      },
+      tracking: this.#tracking,
+      view: this.#compositor,
+      outputs: this.#outputs,
+      draw: (time, now, start) => this.#draw(time, now, start),
+      trackedIn: (ms) => void (this.#frameTrackMs = ms),
+      fileFrame: (feed, image, time) => this.#fileFrame(feed, image, time),
+      scriptsSettled: () => scriptsSettled(this.#stack),
+      failed: (feed, error) => this.#sourceFailed(feed, error),
+      ended: (frames, time) => {
+        if (this.#events.has('sourceEnd')) this.#events.emit('sourceEnd', { frames, time })
+      },
+      clearSource: () => this.clearSource(),
+      scratch: () => this.#scratchContext(),
+      warn: (code, message) => this.#warn(code, message),
+    }
   }
 
   /**
@@ -538,7 +516,7 @@ export class Engine {
    * filters hidden), as last reported by `on('performance')`, with the current tracking rate.
    */
   get performance(): PerformanceEvent {
-    return { ...this.#performance, trackingHz: this.#tracking.rateHz }
+    return this.#adaptation.performance
   }
 
   get disposed(): boolean {
@@ -547,7 +525,7 @@ export class Engine {
 
   /** The GPU context is lost: nothing is drawn until the browser restores it. */
   get contextLost(): boolean {
-    return this.#contextLost
+    return this.#gpu.lost
   }
 
   /** The canvas rendered into. */
@@ -655,7 +633,7 @@ export class Engine {
       if (input.disposed) throw new IncompatibleSourceError('The offline video source has been disposed.')
       this.#begin({ kind: 'offline', source: input }, 'file', undefined, input.mirrored)
       input.restart()
-      void this.#runOffline(this.#feed!, input)
+      void runOffline(this.#feedHost, this.#feed!, input)
       return
     }
     if (isFrameImage(input)) {
@@ -665,11 +643,11 @@ export class Engine {
       if (isCanvas(image)) {
         const feed = { kind: 'canvas' as const, canvas: image, raf: 0 }
         this.#begin(feed, 'live', image, options.mirror ?? false)
-        this.#runCanvas(feed)
+        runCanvas(this.#feedHost, feed)
       } else {
         const feed = { kind: 'still' as const, image, raf: 0 }
         this.#begin(feed, 'file', image, options.mirror ?? false)
-        void this.#runStill(feed)
+        void runStill(this.#feedHost, feed)
       }
       return
     }
@@ -774,7 +752,7 @@ export class Engine {
     clip.restart()
     let cancelled = false
     let settled = false
-    const done = this.#runExport(feed, clip, options, () => cancelled).finally(() => (settled = true))
+    const done = runExport(this.#feedHost, feed, clip, options, () => cancelled).finally(() => (settled = true))
     return {
       done,
       cancel: () => {
@@ -865,7 +843,7 @@ export class Engine {
   dispose(): void {
     if (this.#disposed) return
     this.#disposed = true
-    this.#gpuWatchdog.reset()
+    this.#gpu.dispose()
     this.#stopFeed()
     for (const f of this.#stack) this.#disposeFilter(f)
     this.#stack = []
@@ -902,17 +880,12 @@ export class Engine {
     this.#lastNow = -1
     this.#lastTime = Number.NaN
     // A new stats window: the first `stats` of this source does not average in the previous one.
-    this.#statsStart = 0
-    this.#statsFrames = 0
-    this.#statsMs = 0
-    this.#statsMaxMs = 0
-    this.#statsTrackMs = 0
-    this.#frameMs = Number.NaN
+    this.#stats.reset()
     this.#resetFaces()
     // A new source starts with every capability on (spec §16.3: judged again over its first seconds), and at full
     // resolution (§16.5).
-    this.#resetGovernor()
-    this.#resetResolution()
+    this.#adaptation.reset()
+    this.#adaptation.resetResolution()
     for (const f of this.#stack) f.reseed(this.#filterSeed(f.manifest.id))
     this.#compositor.setSource(image, mirrored)
   }
@@ -933,9 +906,7 @@ export class Engine {
   /** Faces of the previous source are forgotten: new ids, no smoothing across sources. */
   #resetFaces(): void {
     this.#tracking.clear()
-    this.#identity.reset()
-    this.#geometry.reset()
-    for (const f of this.#stack) f.pairs?.reset()
+    this.#faceEvents.reset(this.#stack)
   }
 
   /** Seed of a filter activation (spec §12.5). */
@@ -984,200 +955,11 @@ export class Engine {
     this.#frameTrackMs = tracked - start
     this.#compositor.beginFrame()
     this.#draw(time, info.now, tracked)
-    this.#adaptResolution(info)
-  }
-
-  /**
-   * Adaptive rendering resolution (spec §16.5), after each frame of a live video source: the share of its frames the
-   * engine could not render. Paused while an output records (a recording keeps its size) or the context is lost; back
-   * to full resolution when nothing but the raw video is drawn.
-   */
-  #adaptResolution(info: VideoFrameInfo): void {
-    const g = this.#resolution
-    if (!g || this.#disposed) return
-    if (!this.#stack.some((f) => f.active) && this.#renderPasses.length === 0) {
-      this.#resetResolution()
-      return
-    }
-    if (this.#contextLost || this.#outputs.active) {
-      g.pause()
-      return
-    }
-    const change = g.frame(info.now, info.presentedFrames)
-    if (change) this.#compositor.setRenderScale(change.scale)
-  }
-
-  #resetResolution(): void {
-    const g = this.#resolution
-    if (!g) return
-    g.reset()
-    this.#compositor.setRenderScale(1)
-  }
-
-  /** A canvas the host draws into (live regime): read on every animation frame. */
-  #runCanvas(feed: Extract<Feed, { kind: 'canvas' }>): void {
-    let frames = 0
-    const tick = (now: number) => {
-      if (this.#feed !== feed) return
-      feed.raf = requestAnimationFrame(tick)
-      const start = performance.now()
-      try {
-        // It may have been tainted since the last check (drawn from another origin): WebGL would refuse it silently.
-        if (++frames % CANVAS_CHECK_FRAMES === 0) assertReadable(feed.canvas, () => this.#scratchContext())
-        this.#compositor.setFrame(feed.canvas)
-        const submitted = performance.now()
-        this.#tracking.submit(feed.canvas, now, now / 1000)
-        const tracked = performance.now()
-        this.#frameTrackMs = tracked - submitted
-        this.#compositor.beginFrame()
-        this.#draw(now / 1000, now, start + (tracked - submitted))
-      } catch (error) {
-        this.#sourceFailed(feed, error)
-      }
-    }
-    feed.raf = requestAnimationFrame(tick)
-  }
-
-  /**
-   * A still image (file regime): tracked once (IMAGE mode), again when the tracking configuration changes, and
-   * rendered on every animation frame so that animations and transitions play, each frame once the scripts have
-   * answered the previous one (spec §12.1). Time is the time since the source was set.
-   */
-  async #runStill(feed: Extract<Feed, { kind: 'still' }>): Promise<void> {
-    let tracked = -1
-    let t0 = -1
-    while (this.#feed === feed) {
-      const now = await new Promise<number>((resolve) => (feed.raf = requestAnimationFrame(resolve)))
-      if (this.#feed !== feed) return
-      const tracking = this.#tracking
-      const starting = tracking.starting
-      if (starting) await starting.catch(() => {})
-      if (tracking.active && tracking.configVersion !== tracked) {
-        tracked = tracking.configVersion
-        await tracking.track(feed.image, now, t0 < 0 ? 0 : (now - t0) / 1000, true)
-        if (this.#feed !== feed) return
-      }
-      const scripts = this.#scriptsSettled()
-      if (scripts) {
-        await scripts
-        if (this.#feed !== feed) return
-      }
-      // The clock starts with the first frame shown (switching the tracker to IMAGE mode can take a while).
-      if (t0 < 0) t0 = Math.max(now, performance.now())
-      const time = Math.max(0, now - t0) / 1000
-      const start = performance.now()
-      try {
-        this.#compositor.beginFrame()
-        this.#draw(time, now, start)
-      } catch (error) {
-        this.#sourceFailed(feed, error)
-      }
-    }
-  }
-
-  /** Renders every frame of an offline video, paced at `source.rate` (file regime). */
-  async #runOffline(feed: Feed, source: OfflineVideoSource): Promise<void> {
-    let frames = 0
-    let last = 0
-    // Pacing reference: media time `t0` is due at wall-clock `wall0`.
-    let t0 = Number.NaN
-    let wall0 = 0
-    let rate = source.rate
-    try {
-      for (;;) {
-        const frame = await source.read()
-        if (this.#feed !== feed) return frame?.close()
-        if (!frame) {
-          if (source.loop && frames > 0 && !source.disposed) {
-            source.restart()
-            t0 = Number.NaN
-            continue
-          }
-          if (this.#events.has('sourceEnd')) this.#events.emit('sourceEnd', { frames, time: last })
-          return
-        }
-        try {
-          const now = performance.now()
-          if (Number.isNaN(t0) || frame.time < last || source.rate !== rate) {
-            t0 = frame.time
-            wall0 = now
-            rate = source.rate
-          } else if (Number.isFinite(rate)) {
-            const due = wall0 + ((frame.time - t0) * 1000) / rate
-            // Late (a slow device): run slower than real time from here instead of rushing to catch up.
-            if (now - due > 100) {
-              t0 = frame.time
-              wall0 = now
-            } else if (due - now > 1) await sleep(due - now)
-          } else await yieldToBrowser()
-          if (this.#feed !== feed) return
-          await this.#fileFrame(feed, frame.image, frame.time)
-        } finally {
-          frame.close()
-        }
-        frames++
-        last = frame.time
-      }
-    } catch (error) {
-      if (this.#feed === feed) this.#sourceFailed(feed, error)
-    }
-  }
-
-  /** Renders and encodes every frame of `clip` (`export`), as fast as the device can. */
-  async #runExport(feed: Feed, clip: OfflineVideoSource, options: ExportOptions, cancelled: () => boolean): Promise<Blob> {
-    const surface = this.#outputs.hold()
-    let encoder: FrameEncoder | undefined
-    const stopped = () => {
-      if (this.#disposed) return disposedError('The engine')
-      return new OuafError('aborted', cancelled() ? 'The export was cancelled.' : 'The export stopped: another source was set.')
-    }
-    const frameRate = clip.duration > 0 ? clip.frameCount / clip.duration : 30
-    const audio = options.audio === false ? undefined : clip.audioSamples()
-    if (options.audio !== false && clip.audioError) this.#warn('export-no-audio', `${clip.label}: the audio track cannot be copied (${clip.audioError}); the export has no sound.`)
-    let frames = 0
-    let last = 0
-    try {
-      for (;;) {
-        const frame = await clip.read()
-        if (this.#feed !== feed) {
-          frame?.close()
-          throw stopped()
-        }
-        if (!frame) break
-        try {
-          await this.#fileFrame(feed, frame.image, frame.time)
-          if (this.#feed !== feed) throw stopped()
-          // Sized from the first frame rendered: the render size of the clip.
-          encoder ??= await FrameEncoder.create(surface.canvas.width, surface.canvas.height, frameRate, options)
-          if (this.#feed !== feed) throw stopped()
-          await encoder.encode(surface.canvas, frame.time)
-        } finally {
-          frame.close()
-        }
-        frames++
-        last = frame.time
-        if (options.onProgress) {
-          try {
-            options.onProgress({ frame: frames, frames: clip.frameCount, time: frame.time })
-          } catch (error) {
-            this.#warn('listener', `An export progress callback threw: ${String(error)}`)
-          }
-        }
-        if (this.#feed !== feed) throw stopped()
-      }
-      if (!encoder) throw new OuafError('unsupported', `${clip.label} gave no frame to export.`)
-      const blob = await encoder.finish(clip.duration, audio)
-      if (this.#feed !== feed) throw stopped()
-      if (this.#events.has('sourceEnd')) this.#events.emit('sourceEnd', { frames, time: last })
-      return blob
-    } catch (error) {
-      // A decoding or encoding failure ends the export and the source with it.
-      if (this.#feed === feed) this.clearSource()
-      throw error
-    } finally {
-      surface.release()
-      encoder?.close()
-    }
+    if (this.#disposed) return
+    // Adaptive rendering resolution (spec §16.5): back to full resolution when nothing but the raw video is drawn,
+    // paused while an output records (a recording keeps its size) or the context is lost.
+    const drawing = this.#renderPasses.length > 0 || this.#stack.some((f) => f.active)
+    this.#adaptation.frame(info, drawing, this.#gpu.lost || this.#outputs.active)
   }
 
   /**
@@ -1206,7 +988,7 @@ export class Engine {
     this.#compositor.setFrame(image)
     this.#compositor.beginFrame()
     // The scripts answer the previous frame while this one is tracked.
-    const scripts = this.#scriptsSettled()
+    const scripts = scriptsSettled(this.#stack)
     if (tracking.active) {
       await tracking.track(image, now, time)
       if (this.#feed !== feed || this.#disposed) return
@@ -1221,20 +1003,6 @@ export class Engine {
       if (isSecurityError(error)) throw taintedError(describeImage(image), error)
       throw error
     }
-  }
-
-  /**
-   * File regime (spec §12.1): resolves once every script has answered `setup` and the last frame it was sent, so that
-   * the answer to frame N is applied at frame N + 1 on every run; `undefined` when none is busy. The watchdog (spec
-   * §12.7) bounds the wait: a script that does not answer is stopped, and the frame is rendered without it.
-   */
-  #scriptsSettled(): Promise<unknown> | undefined {
-    let waits: Array<Promise<void>> | undefined
-    for (let i = 0; i < this.#stack.length; i++) {
-      const settled = this.#stack[i]!.host?.settled()
-      if (settled) (waits ??= []).push(settled)
-    }
-    return waits && Promise.all(waits)
   }
 
   /** The source cannot be read any more (tainted canvas, decoding error): reported, and the source is cleared. */
@@ -1254,8 +1022,8 @@ export class Engine {
       filter.params.beginFrame(time * 1000)
     }
 
-    const faces = this.#trackedFaces(time)
-    this.#anchors.setFrame(faces, this.#identity.ids, compositor.mirrored)
+    const faces = this.#faceEvents.faces(this.#tracking, time, this.#stack)
+    this.#anchors.setFrame(faces, this.#faceEvents.identity.ids, compositor.mirrored)
     const data = this.#bindingData
     data.faces = faces
     data.time = time
@@ -1272,7 +1040,7 @@ export class Engine {
     this.#lastNow = now
 
     this.#drawnFaces = faces
-    this.#detectPairs(faces, time)
+    this.#faceEvents.detectPairs(faces, time, this.#stack, this.#anchors, compositor)
     for (let i = 0; i < this.#stack.length; i++) {
       const filter = this.#stack[i]!
       if (!filter.script) continue
@@ -1296,10 +1064,10 @@ export class Engine {
     }
     for (let i = 0; i < this.#renderPasses.length; i++) this.#renderPasses[i]!.update(frame)
 
-    if (this.#contextLost) return
-    this.#markAuthorShaders(start)
+    if (this.#gpu.lost) return
+    this.#gpu.markDraws(start)
     compositor.render(this.#passes as StagePasses)
-    this.#gpuWatchdog.submitted(this.#authorDraws, start)
+    this.#gpu.submitted(start)
     // Then the frame goes to the scripts that are not busy with a previous one (spec §12.7).
     for (let i = 0; i < this.#stack.length; i++) {
       const filter = this.#stack[i]!
@@ -1307,227 +1075,45 @@ export class Engine {
     }
     const end = performance.now()
     this.#recordStats(end, end - start, faces.count)
-    if (this.#regime === 'live') this.#govern(now)
+    if (this.#regime === 'live') this.#adaptation.govern(now, this.#stats.frameMs)
   }
 
-  /**
-   * Measures the pairs of displayed faces, once, when an active filter's script asks for pair data or events, then
-   * steps each such filter's contacts and queues their events (spec §12.4, §13). Media time drives the durations.
-   */
-  #detectPairs(faces: Readonly<FaceFrame>, time: number): void {
-    let measured = false
-    for (let i = 0; i < this.#stack.length; i++) {
-      const filter = this.#stack[i]!
-      const contacts = filter.pairs
-      if (!contacts || !filter.active || !filter.host) continue
-      if (!measured) {
-        measured = true
-        const c = this.#compositor
-        const aspect = c.width > 0 && c.height > 0 ? c.width / c.height : 1
-        this.#pairs.update(faces, this.#anchors, c.camera.projectionMatrix, c.videoToClip, aspect, this.#pairMatrix)
-      }
-      const out = contacts.update(time * 1000, this.#pairs)
-      for (let e = 0; e < out.count; e++) {
-        const ev = out.items[e]!
-        filter.host.queue({ name: ev.name, faces: [ev.a, ev.b] })
-      }
-    }
-  }
-
-  /** `frame.pairs` for `filter`'s script: the pairs measured this frame, with its contact states (spec §12.4). */
-  #pairData(filter: FilterInstance): Array<{ a: number; b: number; distance: number; contact: boolean }> {
-    const g = this.#pairs
-    const contacts = filter.pairs
-    const out: Array<{ a: number; b: number; distance: number; contact: boolean }> = []
-    if (!contacts) return out
-    for (let q = 0; q < g.pairCount; q++) {
-      out.push({ a: g.id[g.a[q]!]!, b: g.id[g.b[q]!]!, distance: g.distance[q]!, contact: contacts.contact[q] === 1 })
-    }
-    return out
-  }
-
-  /** Records which filters draw author shader code this frame (context loss suspects, spec §11). */
-  #markAuthorShaders(now: number): void {
-    this.#authorDraws.length = 0
-    for (let i = 0; i < this.#stack.length; i++) {
-      const filter = this.#stack[i]!
-      if (!filter.authorShader || !filter.active) continue
-      const layers = filter.layers
-      for (let l = 0; l < layers.length; l++) {
-        const instance = layers[l]!.instance
-        if (instance.authorShader && instance.kind === 'pass' && instance.active) {
-          filter.lastAuthorDraw = now
-          this.#authorDraws.push(filter)
-          break
-        }
-      }
-    }
-  }
-
-  /**
-   * GPU context lost (spec §11, §15.5): disables the filters whose author shader was drawn within
-   * `CONTEXT_LOSS_WINDOW_MS`, the likely cause, and reports each one (`error`: `GpuContextLostError`). A loss while
-   * the page is hidden is the system's (mobile browsers drop background contexts): no filter is blamed then.
-   */
+  /** GPU context lost (spec §11, §15.5): the filters whose shaders were drawing are disabled (`GpuGuard`). */
   #contextLostHandler(event: Event): void {
     event.preventDefault() // allows the browser to restore the context
-    if (this.#contextLost || this.#disposed) return
-    this.#contextLost = true
-    this.#gpuWatchdog.reset()
-    const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden'
-    const since = performance.now() - CONTEXT_LOSS_WINDOW_MS
-    const suspects = hidden ? [] : this.#stack.filter((f) => f.active && f.authorShader && f.lastAuthorDraw >= since)
-    for (const f of suspects) f.enabled = false
-    if (suspects.length) {
-      this.#stackChanged()
-      void this.#updateTracking()
-    }
-    this.#warn(
-      'gpu-context-lost',
-      `The GPU context was lost${suspects.length ? `; disabled ${suspects.map((f) => `"${f.manifest.id}"`).join(', ')}, whose shader was drawing` : ''}. Rendering resumes when the browser restores the context.`,
-    )
-    for (const f of suspects) this.#error(new GpuContextLostError(f.manifest.id))
-  }
-
-  /**
-   * The GPU watchdog's verdict (spec §11, §15.5): `filters` drew author shaders in frames that each kept the GPU busy
-   * for more than `GPU_STALL_MS`. They are disabled, as after a context loss, and reported (`error`: `GpuStalledError`).
-   */
-  #gpuStalled(filters: readonly FilterInstance[], ms: number): void {
-    if (this.#disposed) return
-    const suspects = filters.filter((f) => f.enabled && this.#stack.includes(f))
-    if (suspects.length === 0) return
-    for (const f of suspects) f.enabled = false
-    this.#stackChanged()
-    void this.#updateTracking()
-    for (const f of suspects) this.#error(new GpuStalledError(f.manifest.id, ms))
+    this.#gpu.contextLost()
   }
 
   #contextRestoredHandler(): void {
-    if (this.#disposed) return
-    this.#contextLost = false
-  }
-
-  /**
-   * The faces layers see this frame: each new tracking result goes through face identity and smoothing (on the time
-   * of the analysed frame), then the smoothed faces are predicted to the displayed frame's time, which
-   * hides most of the result age of an asynchronous tracker (docs/decisions/tracking-worker.md).
-   */
-  #trackedFaces(time: number): FaceFrame {
-    const tracking = this.#tracking
-    const raw = tracking.faces
-    if (!tracking.active) return raw
-    if (tracking.results !== this.#seenResults) {
-      this.#seenResults = tracking.results
-      this.#identity.update(raw, raw.mediaTime)
-      this.#smoother.update(raw, raw.mediaTime, this.#smoothed)
-      // Blendshapes dropped (spec §16.2), or not computed yet after a reconfiguration: bindings take their default,
-      // scripts get none, and expression events come from the landmark geometry (§13).
-      // A tracker may keep computing them while they are dropped (MediaPipe: no gain, see builtin.ts).
-      if (raw.count > 0) this.#bindingData.blendshapes = tracking.config.blendshapes && hasBlendshapes(raw)
-      this.#detectExpressions(raw, raw.mediaTime * 1000)
-    }
-    this.#smoother.predict(this.#smoothed, time, this.#drawn)
-    return this.#drawn
-  }
-
-  /**
-   * Runs every enabled face filter's expression detectors on the new result and delivers the events (spec §13).
-   * `faceEnter` / `faceLeave` come from face identity, which applies the grace delay (spec §5.4).
-   */
-  #detectExpressions(raw: Readonly<FaceFrame>, timeMs: number): void {
-    const faces = this.#smoothed
-    const identity = this.#identity
-    // The geometric signals, from the raw result in the same slots as the smoothed one: smoothing would blunt a blink
-    // that lasts one or two results (and the mapping was calibrated on raw landmarks). Computed even with blendshapes:
-    // blinks and winks read the larger of the two eye values (`maxEyeSignals`), and the eye baselines stay warm.
-    this.#geometry.begin(identity.ids, timeMs)
-    if (this.#bindingData.blendshapes) {
-      readExpressionSignals(faces, this.#signals, blendshapeSignals)
-      readExpressionSignals(raw, this.#geometrySignals, this.#geometry.source)
-      maxEyeSignals(Math.min(faces.count, raw.count), this.#geometrySignals, this.#signals)
-    } else readExpressionSignals(raw, this.#signals, this.#geometry.source)
-    for (let i = 0; i < this.#stack.length; i++) {
-      const filter = this.#stack[i]!
-      const detector = filter.expressions
-      if (!detector || !filter.active) continue
-      const out = detector.update(timeMs, identity.count, identity.ids, this.#signals)
-      const host = filter.host
-      if (host) {
-        for (let e = 0; e < out.count; e++) {
-          const ev = out.items[e]!
-          if (ev.name === 'faceEnter' || ev.name === 'faceLeave') continue
-          host.queue(ev.side ? { name: ev.name, face: ev.faceId, side: ev.side } : { name: ev.name, face: ev.faceId })
-        }
-        for (let e = 0; e < identity.enteredCount; e++) host.queue({ name: 'faceEnter', face: identity.entered[e]! })
-        for (let e = 0; e < identity.leftCount; e++) host.queue({ name: 'faceLeave', face: identity.left[e]! })
-      }
-      // A face that left keeps no script values (its id is never reused).
-      if (filter.script) for (let e = 0; e < identity.leftCount; e++) filter.script.overrides.dropFace(identity.left[e]!)
-      if (!filter.events.has('expression')) continue
-      for (let e = 0; e < out.count; e++) {
-        const ev = out.items[e]!
-        if (ev.name === 'faceEnter' || ev.name === 'faceLeave') continue
-        filter.events.emit('expression', { name: ev.name, faceId: ev.faceId, side: ev.side })
-      }
-      for (let e = 0; e < identity.enteredCount; e++) filter.events.emit('expression', { name: 'faceEnter', faceId: identity.entered[e]!, side: null })
-      for (let e = 0; e < identity.leftCount; e++) filter.events.emit('expression', { name: 'faceLeave', faceId: identity.left[e]!, side: null })
-    }
+    this.#gpu.contextRestored()
   }
 
   #recordStats(now: number, ms: number, faces: number): void {
-    this.#statsFrames++
-    this.#statsMs += ms
-    if (ms > this.#statsMaxMs) this.#statsMaxMs = ms
-    this.#statsTrackMs += this.#frameTrackMs
+    const window = this.#stats.record(now, ms, this.#frameTrackMs)
     this.#frameTrackMs = 0
-    if (this.#statsStart === 0) this.#statsStart = now
-    const elapsed = now - this.#statsStart
-    if (elapsed < 1000) return
-    const fps = (this.#statsFrames * 1000) / elapsed
-    const frameMs = this.#statsMs / this.#statsFrames
-    this.#frameMs = frameMs
+    if (!window) return
     if (this.#events.has('stats')) {
       this.#events.emit('stats', {
-        fps,
+        fps: window.fps,
         trackingHz: this.#tracking.rateHz,
         faces,
-        frameMs,
-        frameMsMax: this.#statsMaxMs,
-        trackMs: this.#statsTrackMs / this.#statsFrames,
+        frameMs: window.frameMs,
+        frameMsMax: window.frameMsMax,
+        trackMs: window.trackMs,
         pipelineMs: this.#tracking.pipelineMs,
         trackerTimings: this.#tracking.timings ? { ...this.#tracking.timings } : undefined,
         tracker: this.#tracking.description,
         width: this.#compositor.width,
         height: this.#compositor.height,
         renderScale: this.#compositor.renderScale,
-        missedFrames: this.#feed?.kind === 'video' && this.#resolution ? this.#resolution.missed : Number.NaN,
+        missedFrames: this.#feed?.kind === 'video' ? this.#adaptation.missedFrames : Number.NaN,
       })
     }
-    this.#checkHeavyStack(frameMs, fps)
-    this.#statsStart = now
-    this.#statsFrames = 0
-    this.#statsMs = 0
-    this.#statsMaxMs = 0
-    this.#statsTrackMs = 0
-  }
-
-  /**
-   * Frame budget (#34): warns once per stack change when the engine's own work takes more than half of the frame
-   * interval for a few seconds in a row (tracking not counted: the governor handles it).
-   */
-  #checkHeavyStack(frameMs: number, fps: number): void {
-    if (this.#heavyWarned || !(fps > 0)) return
-    const budget = 1000 / fps
-    this.#heavyWindows = frameMs > HEAVY_STACK_LOAD * budget ? this.#heavyWindows + 1 : 0
-    if (this.#heavyWindows < HEAVY_STACK_WINDOWS) return
-    this.#heavyWarned = true
-    const ids = this.#stack.filter((f) => f.active).map((f) => `"${f.manifest.id}"`)
-    this.#warn(
-      'heavy-stack',
-      `The filter stack${ids.length ? ` (${ids.join(', ')})` : ''} takes ${frameMs.toFixed(1)} ms per frame on the main thread, ` +
-        `${Math.round((100 * frameMs) / budget)} % of the ${budget.toFixed(1)} ms between frames at ${fps.toFixed(0)} fps: it may not keep up on this device.`,
-    )
+    // Frame budget (#34): once per stack change, when the engine's own work leaves too little of the frame interval.
+    if (this.#heavy.check(window.frameMs, window.fps)) {
+      const ids = this.#stack.filter((f) => f.active).map((f) => f.manifest.id)
+      this.#warn('heavy-stack', heavyStackMessage(ids, window.frameMs, window.fps))
+    }
   }
 
   async #load(src: FilterInput, params: Readonly<Record<string, unknown>> | undefined): Promise<FilterInstance> {
@@ -1589,55 +1175,21 @@ export class Engine {
 
   /** Starts the script of a filter just added to the stack (spec §12): a new sandbox and a new seed. */
   #startScript(filter: FilterInstance): void {
-    const script = filter.script
-    const decl = filter.manifest.script
-    if (!script || !decl || filter.host || filter.disposed) return
-    const id = filter.manifest.id
-    const uses = (decl.uses ?? DEFAULT_SCRIPT_USES) as readonly ScriptUse[]
-    const anchors = [...this.registry.anchors.values()].filter((a) => a.subject === 'face').map((a) => a.name)
-    const host = new ScriptHost({
-      filterId: id,
-      code: script.code,
-      layers: filter.manifest.layers.map((l) => l.id ?? ''),
-      on: decl.on ?? [],
-      uses,
-      overrides: script.overrides,
-      frameData: new FrameDataBuilder(uses, anchors),
-      // The filter's seed (spec §12.5): fixed for file sources, random per activation when live, or the host's.
-      seed: scriptSeed(filter.seed),
-      connect: () => this.#openSandbox(`Filter "${id}"`),
-      pairs: () => this.#pairData(filter),
-      warn: (code, message) => this.#warn(code, message, id),
-      error: (error) => this.#error(error),
-      // Canvas layers drawn by the script (spec §12.6), and the image assets it draws them with.
-      canvases: (decl.draw ?? []).flatMap((drawId) => {
-        const layer = filter.manifest.layers.findIndex((l) => l.id === drawId && l.type === 'canvas')
-        const l = filter.manifest.layers[layer] as { width?: number; height?: number; fps?: number } | undefined
-        return l && typeof l.width === 'number' && typeof l.height === 'number' ? [{ layer, width: l.width, height: l.height, fps: l.fps ?? 30 }] : []
-      }),
-      images: () => scriptImages(filter.assets, script.images),
-      fonts: () => scriptFonts(filter.assets, script.fonts),
-      drawn: (layer, pixels) => {
-        const instance = filter.layers[layer]?.instance as (LayerInstance & { setImage?: (pixels: Uint8ClampedArray) => void }) | undefined
-        if (typeof instance?.setImage === 'function') instance.setImage(pixels)
-      },
-      play: (layer, face, animation) => {
-        const instance = filter.layers[layer]?.instance as (LayerInstance & { play?: (name: string, faceId?: number) => boolean }) | undefined
-        if (typeof instance?.play !== 'function') return 'unsupported'
-        return instance.play(animation, face) ? 'played' : 'unknown'
-      },
-      emit: (name, data) => {
-        const handle = this.#handles.get(filter)
-        filter.events.emit(`filter:${name}`, data)
-        if (handle) this.#events.emit(`filter:${name}`, { filter: handle, data })
-      },
-    })
-    filter.host = host
-    filter.params.onChange((change) => {
-      host.paramsChanged(filter.params.values())
-      host.queue({ name: 'paramChange', payload: change })
-    })
-    void host.start(filter.params.values(), this.#frame.time)
+    startScript(filter, this.#scriptEnv, this.#frame.time)
+  }
+
+  /** What the engine gives the filters' scripts (`script-wiring.ts`). */
+  readonly #scriptEnv: ScriptEnv = {
+    faceAnchors: () => [...this.registry.anchors.values()].filter((a) => a.subject === 'face').map((a) => a.name),
+    openSandbox: (label) => this.#openSandbox(label),
+    pairs: (filter) => this.#faceEvents.pairData(filter),
+    emit: (filter, name, data) => {
+      const handle = this.#handles.get(filter)
+      filter.events.emit(`filter:${name}`, data)
+      if (handle) this.#events.emit(`filter:${name}`, { filter: handle, data })
+    },
+    warn: (code, message, filter) => this.#warn(code, message, filter),
+    error: (error) => this.#error(error),
   }
 
   #disposeFilter(filter: FilterInstance): void {
@@ -1651,10 +1203,9 @@ export class Engine {
     for (const key of ['background', 'face', 'warp', 'color'] as const) passes[key].length = 0
     for (const o of this.#objects) o.object.removeFromParent()
     this.#objects.length = 0
-    this.#heavyWindows = 0
-    this.#heavyWarned = false
+    this.#heavy.reset()
     // Face filters are hidden while the governor says the device tracks too slowly (spec §16.3), new ones included.
-    const hidden = this.#governor?.hidden ?? false
+    const hidden = this.#adaptation.hidden
     for (const f of this.#stack) f.suspended = hidden && f.needsFace
 
     // The background is exclusive: the last active filter that has one wins (spec §7).
@@ -1683,120 +1234,9 @@ export class Engine {
     this.#compositor.drawOrder.setLayers(this.#objects)
   }
 
-  /**
-   * Starts or reconfigures tracking for the enabled filters (suspended ones included: tracking keeps measuring,
-   * spec §16.3), less what the governor dropped. Blendshapes are computed for every face filter, since expression
-   * events read them (spec §13), unless dropped (§16.2).
-   */
-  async #updateTracking(): Promise<void> {
-    const enabled = this.#stack.filter((f) => f.enabled)
-    const face = enabled.some((f) => f.needsFace)
-    const droppable = this.#droppable
-    droppable.clear()
-    if (face) {
-      if (!enabled.some((f) => f.requiresBlendshapes)) droppable.add('blendshapes')
-      if (this.maxFaces > 1) droppable.add('extraFaces')
-      droppable.add('resolution')
-    }
-    const dropped = (c: Capability) => droppable.has(c) && (this.#governor?.isDropped(c) ?? false)
-    try {
-      await this.#tracking.setNeeds({
-        face,
-        blendshapes: face && !dropped('blendshapes'),
-        maxFaces: dropped('extraFaces') ? this.#reducedFaces : this.maxFaces,
-        analysisScale: dropped('resolution') ? REDUCED_ANALYSIS_SCALE : 1,
-      })
-    } catch (error) {
-      this.#error(error)
-    }
-  }
-
-  /**
-   * One step of the device governor (spec §16), live sources only: consults it with the tracking rate measured since
-   * its last change, and applies its decision.
-   */
-  #govern(now: number): void {
-    const g = this.#governor
-    if (!g) return
-    const tracking = this.#tracking
-    if (!tracking.active || this.#droppable.size === 0) {
-      // No face filter, or tracking not running yet: nothing to govern, everything back on.
-      if (g.state !== 'ok' || this.#performance.state !== 'ok') this.#resetGovernor()
-      this.#governedAt = Number.NaN
-      return
-    }
-    if (tracking.measuring) {
-      // The tracker compares its backends (spec §16.4): rates are mixed; the measure starts once it is done.
-      this.#governedAt = Number.NaN
-      return
-    }
-    const last = this.#governedAt
-    if (now - last < GOVERNOR_PERIOD_MS) return
-    this.#governedAt = now
-    // The first step, or a pause of frames (hidden tab): the measure restarts from now; on the first step, once the
-    // tracker's warm-up is over.
-    if (Number.isNaN(last) || now - last > GOVERNOR_PAUSE_MS) {
-      g.restart(now)
-      tracking.restartRate(now)
-      this.#warmupUntil = Number.isNaN(last) ? now + TRACKER_WARMUP_MS : Number.NaN
-      return
-    }
-    if (!Number.isNaN(this.#warmupUntil)) {
-      if (now < this.#warmupUntil) return
-      this.#warmupUntil = Number.NaN
-      g.restart(now)
-      tracking.restartRate(now)
-      return
-    }
-    const rate = tracking.rateHz
-    const governable = this.#governable
-    governable.clear()
-    const sheds = tracking.sheds
-    for (const c of this.#droppable) if (!sheds || sheds.includes(c)) governable.add(c)
-    // Showing and restoring judge the results with the faces of the decision (none in view is no recovery).
-    const reference = g.referenceFaces
-    const measures = this.#governorMeasures
-    measures.pipelineMs = tracking.pipelineMs
-    measures.faces = tracking.faces.count
-    measures.offMainThread = tracking.offMainThread
-    measures.frameMs = this.#frameMs
-    if (reference > 0) {
-      tracking.rateWithFaces(reference, this.#recovery)
-      measures.recoveryHz = this.#recovery[0]!
-      measures.recoveryPipelineMs = this.#recovery[1]!
-    } else {
-      measures.recoveryHz = rate
-      measures.recoveryPipelineMs = measures.pipelineMs
-    }
-    const change = g.update(now, rate, governable, measures)
-    if (!change) return
-    if (change.kind === 'drop' && change.capability === 'extraFaces') this.#reducedFaces = Math.max(1, tracking.faces.count)
-    tracking.restartRate(now)
-    this.#applyGovernor(rate)
-  }
-
-  /** Applies the governor's state: suspended filters, tracker configuration, `performance` event on a change. */
-  #applyGovernor(rate: number): void {
-    const g = this.#governor
-    const hidden = g?.hidden ?? false
-    if (this.#stack.some((f) => f.needsFace && f.suspended !== hidden)) this.#stackChanged()
-    void this.#updateTracking()
-    const state = g?.state ?? 'ok'
-    const dropped = g ? [...g.dropped] : []
-    const previous = this.#performance
-    if (state === previous.state && dropped.join() === previous.dropped.join()) return
-    this.#performance = { state, dropped, trackingHz: rate }
-    if (this.#events.has('performance')) this.#events.emit('performance', { state, dropped: [...dropped], trackingHz: rate })
-  }
-
-  /** Everything back on and shown (new source, no face filter); the governor starts over. */
-  #resetGovernor(): void {
-    const g = this.#governor
-    if (!g) return
-    const rate = this.#tracking.rateHz
-    g.reset(performance.now())
-    this.#governedAt = Number.NaN
-    this.#applyGovernor(rate)
+  /** Starts or reconfigures tracking for the enabled filters (`Adaptation.updateTracking`). */
+  #updateTracking(): Promise<void> {
+    return this.#adaptation.updateTracking()
   }
 
   async #createRenderPass(impl: RenderPassImpl): Promise<void> {
@@ -1858,13 +1298,6 @@ function passStage(stage: Stage): 'background' | 'face' | 'warp' | 'color' {
   throw new OuafError('unknown-layer-type', `A pass layer cannot be in stage "${stage}".`)
 }
 
-/** The tracker computed blendshapes for this result: MediaPipe leaves them at 0 when they are off. */
-function hasBlendshapes(faces: Readonly<FaceFrame>): boolean {
-  const b = faces.blendshapes
-  for (let i = 0; i < BLENDSHAPES_STRIDE; i++) if (b[i] !== 0) return true
-  return false
-}
-
 function isVideoSource(input: unknown): input is VideoSource {
   if (typeof input !== 'object' || input === null) return false
   const s = input as Partial<VideoSource>
@@ -1909,13 +1342,4 @@ function describeSource(input: unknown): string {
   if (input === null) return 'null'
   if (typeof input !== 'object') return typeof input
   return (input as object).constructor?.name ?? 'object'
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
-
-/** Lets the page handle input and paint between frames rendered as fast as possible. */
-function yieldToBrowser(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, 0))
 }

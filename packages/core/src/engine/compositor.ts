@@ -117,6 +117,17 @@ export interface StagePasses {
   color: readonly PassLayer[]
 }
 
+/**
+ * What the engine uses of its compositor (#233): a `Compositor`, or, in Node tests, a fake without WebGL
+ * (`EngineInternals.compositor`).
+ */
+export type EngineView = Pick<
+  Compositor,
+  | 'renderer' | 'camera' | 'objects' | 'overlay' | 'excludedOverlay' | 'capture' | 'drawOrder' | 'width' | 'height'
+  | 'mirrored' | 'videoToClip' | 'renderScale' | 'setSource' | 'setFrame' | 'beginFrame' | 'render' | 'setRenderScale'
+  | 'dispose'
+>
+
 export class Compositor implements ObjectsView {
   readonly renderer: WebGLRenderer
   readonly camera: PerspectiveCamera
