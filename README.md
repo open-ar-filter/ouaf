@@ -11,20 +11,35 @@ hands and voice), designed to be embedded as a library, with an open filter form
 - Engine: [`packages/core`](packages/core)
 - Command-line tool (`ouaf validate`, `ouaf pack`, `ouaf preview`, `ouaf pack-alpha`): [`packages/cli`](packages/cli)
 - Dev app: [`apps/playground`](apps/playground)
+- Demo filters: [`filters/`](filters/README.md)
 - Performance recordings (playground export format): [`docs/perf/session-format.md`](docs/perf/session-format.md)
 
 ```sh
 npm install
-npm test               # validator and published-schema tests
+npm test               # unit tests of every package (Vitest)
 npm run test:coverage  # unit tests with coverage report in coverage/
 npm run typecheck
 npm run build:schema   # regenerates the JSON Schema from packages/spec
-npm run fetch-models   # downloads the MediaPipe models (needed for face tracking in the playground) and extracts their TFLite files
+npm run fetch-models   # downloads the face tracking models (needed for face tracking in the playground)
 npm run dev            # serves the playground over HTTPS on the LAN
 npm run build          # production build of the playground
 npm run test:browser   # browser tests on the test clips (Playwright; needs `npm run fetch-models`)
 npm run test:browser:coverage  # same, with a coverage report in coverage-browser/
 ```
+
+### Running filters
+
+The playground's engine page, `/engine.html`, runs filters with `@ouaf/core` the way a host page would: pick a
+source (front or rear camera, a test clip), add filters (the demos, the test fixtures, your own folder under
+`filters/`), stack, disable and reorder them, change their parameters, take photos, record and export videos, and
+watch the frame rate, the tracking rate and the engine's warnings. The stack is kept in the URL, and a filter reloads
+when one of its files changes:
+
+```text
+https://localhost:5173/engine.html?filter=/filters/wink-crown/&source=pesquet-walk&autostart
+```
+
+`/bench.html` times every demo and stack on the device ([`filters/bench.json`](filters/bench.json)).
 
 ### Testing on a phone
 
@@ -39,14 +54,18 @@ by Vite on a phone connected to the same network, accept the certificate warning
 
 ### Face tracking assets
 
-Face tracking uses MediaPipe FaceLandmarker, self-hosted: nothing is loaded from a CDN at runtime. The playground
-serves the wasm files of `@mediapipe/tasks-vision` under `/mediapipe/wasm/` and the model under
-`/models/face_landmarker.task` (in dev and in the build). The model is not committed: `npm run fetch-models`
-downloads it, checks its SHA-256 and stores it in `apps/playground/models/` (gitignored). Without it, the
-playground still runs and the **Faces** row says why tracking is unavailable.
+The built-in face tracker has two backends, and picks one by measuring them on the device's first frames (spec
+§16.4): our own pipeline on [LiteRT.js](https://www.npmjs.com/package/@litertjs/core) in a worker, tried first, and
+MediaPipe Tasks (FaceLandmarker) on the main thread. Both are self-hosted: nothing is loaded from a CDN at runtime.
+The playground serves their wasm files under `/litert/wasm/` and `/mediapipe/wasm/`, and the models under `/models/`
+(in dev and in the build). The models are not committed: `npm run fetch-models` downloads MediaPipe's
+`face_landmarker.task`, checks its SHA-256, extracts the TFLite models LiteRT.js runs from it, and stores them in
+`apps/playground/models/` (gitignored). Without them, the playground still runs and the **Faces** row says why
+tracking is unavailable.
 
-MediaPipe Tasks always sends usage metrics (no images, no face data) to Google. The playground blocks them with a
-Content-Security-Policy; see [`docs/privacy.md`](docs/privacy.md) for what is sent and how to block it.
+MediaPipe Tasks always sends usage metrics (no images, no face data) to Google; the LiteRT.js pipeline sends nothing.
+The playground blocks the metrics with a Content-Security-Policy; see [`docs/privacy.md`](docs/privacy.md) for what
+is sent and how to block it.
 
 ## Contributing
 
@@ -57,5 +76,5 @@ Coding agents: [`AGENTS.md`](AGENTS.md).
 
 - Code (engine, packages, tools, generated JSON Schema): [Apache-2.0](LICENSE)
 - Specification text (`docs/spec/*.md`): [CC-BY-4.0](docs/spec/LICENSE)
-- Example filters and their assets: CC0-1.0 (dedicated `LICENSE` in their folder)
+- Demo filters, test fixtures and their assets (`filters/`): [CC0-1.0](filters/LICENSE)
 - Test clips (`test-media/`): CC BY 4.0, Ifremer — see [`test-media/README.md`](test-media/README.md)

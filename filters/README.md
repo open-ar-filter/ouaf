@@ -51,8 +51,9 @@ the playground loads the folder as it is; their `filter.js` would hold the same 
 
 ## Assets and licence
 
-The demo filters and every file in them are our own work, dedicated to the public domain under
-[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (`license: "CC0-1.0"` in each manifest). No third-party
+The filters of this folder (the demos, the test fixtures, the malicious filters of `evil/`) and every file in them
+are our own work, dedicated to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
+([`LICENSE`](LICENSE); `license: "CC0-1.0"` in each manifest). No third-party
 asset, no image of anyone: faces come only from the licensed test clips (`test-media/`, CC BY 4.0), which are not part
 of the filters.
 
