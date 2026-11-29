@@ -14,7 +14,8 @@ Builds a .ouaf package (spec §3) from a filter folder:
     assets/                  files referenced by the manifest (optional)
 
   1. bundles filter.ts / filter.js with its imports into script.js, a self-contained ES module (Rolldown, as Vite;
-     TypeScript is transpiled, "@ouaf/spec" is reduced to defineFilter, the identity function)
+     TypeScript is transpiled, "@ouaf/spec" is reduced to defineFilter, the identity function). Only files of the
+     folder and npm packages are bundled: an import outside the folder (../, a link that points outside) is an error
   2. runs it once, in a Node process without permissions and without Node or browser APIs (time limit
      ${RUN_TIMEOUT_MS} ms), and reads its default export
   3. writes manifest.json from the data, with "ouaf" and the "script" section filled in from the functions
