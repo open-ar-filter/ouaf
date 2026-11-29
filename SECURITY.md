@@ -30,6 +30,31 @@ What a malicious filter may try, and what stops it (normative rules: [spec §15]
 | Zip bomb, path traversal, links in a package | Declared sizes are bounded before anything is inflated, inflating stops at the declared size, and unsafe paths, links, special and duplicate entries are refused (spec §3). |
 | Deceptive UI | Layers are drawn into the canvas: a filter cannot create input fields. |
 
+## The tools: a filter's source runs on your machine
+
+`ouaf pack`, `ouaf preview` on a folder, and the playground's dev server (which packs `filter.ts` folders under
+`filters/` in memory) run the filter's `filter.ts` / `filter.js` once in Node, to read its default export: code of the
+filter's author, who may not be you (#223). `ouaf validate` does not: it reads a manifest or a package, and runs
+nothing of it.
+
+What that run may do ([`packages/cli/src/pack-run.ts`](packages/cli/src/pack-run.ts)):
+
+| | |
+|---|---|
+| Process | A Node process of its own, started with Node's [permission model](https://nodejs.org/api/permissions.html): it may read its own runner file and nothing else. No file system, child process, worker, native addon, WASI or inspector; on Node 25 and later, no network either (Node 24 has no network permission: the run can open connections there). |
+| Environment | Empty: no variable of the shell or the CI (tokens, keys) reaches it. |
+| Code | Inside the process, a `node:vm` context without Node APIs; no `eval` or `Function` from strings in any realm (`--disallow-code-generation-from-strings`, which stops the usual escape from `node:vm` through a function of the host). |
+| Time and memory | 2 s for the script and its promises, then the process is killed after a few more seconds whatever it does; its heap is bounded (256 MB). |
+| Output | Its answer is parsed as untrusted data, then the package is validated as any. |
+
+Node documents its permission model as a seat belt for trusted code, not a guarantee against malicious code: these
+layers lower the risk of packing or previewing a filter you did not write, they do not remove it. For filters from
+unknown authors (a gallery, submissions checked in CI), run the tools in a disposable container or VM, without
+secrets, and prefer `ouaf validate` on the `.ouaf` package, which runs no filter code.
+
+Bundling (`ouaf pack` step 1) runs no filter code but reads the files it imports
+([#224](https://github.com/open-ar-filter/ouaf/issues/224): imports outside the folder are not refused yet).
+
 Out of scope: a host that runs untrusted code itself, or loosens the sandbox (for example a CSP that blocks the
 sandbox altogether, which only stops scripts from running, see [`docs/privacy.md`](docs/privacy.md)); the browser's
 own vulnerabilities; side channels such as timing.

@@ -5,7 +5,9 @@
  * any filter folder. A folder with a `manifest.json` is left to static serving. Every folder gets a validation report,
  * for the page to show when a filter fails to load.
  *
- * Packing runs the author's `filter.ts` in `node:vm` (see `pack.ts`): serve only folders you trust.
+ * Packing runs the author's `filter.ts` once, in a Node process without permissions (`pack-run.ts`, `SECURITY.md`):
+ * a request for a folder's `manifest.json` can start it, from any machine that reaches the server. Serve only folders
+ * you trust.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'

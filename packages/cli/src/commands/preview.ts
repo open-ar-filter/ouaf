@@ -32,6 +32,10 @@ writes one screenshot per reference, with perf stats. For humans and AI agents t
   <filter>  a filter folder (filter.ts / filter.js, or manifest.json: packed in memory as ouaf pack does) or a .ouaf
             package. Each one is validated first; nothing is rendered when one has errors.
 
+A filter.ts / filter.js folder is code of the filter's author: packing runs it once on your machine, in a Node
+process without permissions (see ouaf pack --help and SECURITY.md, "The tools"). Preview filters of unknown authors
+in a container or VM without secrets, or from their .ouaf package.
+
 Each reference is rendered as the browser tests render the demos: every frame of the clip from "from" to "time" is
 tracked then rendered (the file regime, spec §12.1), with media time and a fixed seed, in a fresh page. The
 screenshot is the frame at "time", as the canvas shows it.

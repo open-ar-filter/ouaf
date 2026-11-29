@@ -8,10 +8,10 @@
  *    that a packed filter is compiled as in dev mode. The bundle is written once as an ES module without `import`,
  *    `script.js`, and once as a classic script for step 2. `import { defineFilter } from '@ouaf/spec'` is replaced
  *    by the identity function, so the format library is not bundled;
- * 2. runs the classic script once, in a `node:vm` context without Node APIs (no `require`, `process`, file system or
- *    network) and with a time limit, and reads its default export;
- * 3. separates the data (`manifest.json`, with the `ouaf` field and the `script` section filled in) from the functions
- *    (`setup`, `update`, `on`, `draw`) and the `state`, which stay in `script.js`;
+ * 2. runs the classic script once and reads its default export, in a Node process of its own with nearly every
+ *    permission withdrawn, then in a `node:vm` context without Node APIs, with a time limit (`pack-run.ts`);
+ * 3. there too, separates the data (`manifest.json`, with the `ouaf` field and the `script` section filled in) from the
+ *    functions (`setup`, `update`, `on`, `draw`) and the `state`, which stay in `script.js`;
  * 4. zips `manifest.json`, `script.js` and `assets/` deterministically, then validates the archive exactly as
  *    `ouaf validate` does: nothing is written when it has errors.
  *
@@ -20,23 +20,23 @@
  *
  * A folder that already holds a `manifest.json` (and no `filter.js`) is packed as it is.
  *
- * `node:vm` is not a security boundary: the run keeps the author's own code away from Node APIs by accident, not
- * against an attacker. Pack only filters you trust, as you would run their build scripts.
+ * Step 2 runs code of the filter's author (#223): see `pack-run.ts` and `SECURITY.md` for what the process may do, and
+ * why it lowers the risk of packing a filter one did not write without removing it.
  */
+import { spawn } from 'node:child_process'
 import { lstat, readdir, readFile, stat } from 'node:fs/promises'
 import { join, relative, resolve, sep } from 'node:path'
-import { createContext, runInContext } from 'node:vm'
+import { fileURLToPath } from 'node:url'
 import { rolldown, type Plugin, type RollupLog } from 'rolldown'
+import { CHILD_FLAG, GLOBAL, issue, RUN_TIMEOUT_MS, timeoutIssue, type Problems, type RunReply, type RunRequest } from './pack-run.ts'
 import { validatePackage, type PackageIssue, type PackageReport, type ValidateOptions } from './validate.ts'
 import { zipSource } from './source.ts'
 import { writeZip, type ZipInput } from './zip.ts'
 
+export { RUN_TIMEOUT_MS, runFilter, SCRIPT_KEYS, type RunReply, type RunRequest } from './pack-run.ts'
+
 /** Source files of a filter, in lookup order. */
 export const FILTER_ENTRIES = ['filter.ts', 'filter.js'] as const
-/** Keys of the `filter.js` export that go to `script.js` (spec §12.2); every other key is manifest data. */
-export const SCRIPT_KEYS = ['state', 'setup', 'update', 'on', 'draw'] as const
-/** The one-time run of `filter.js` is stopped after this delay (ms). */
-export const RUN_TIMEOUT_MS = 2000
 
 export interface FilterPackOptions extends ValidateOptions {
   /** Label of the output, for messages (the output path). */
@@ -58,19 +58,6 @@ export interface FilterPackResult {
 
 /** The input cannot be packed at all (missing folder, nothing to pack): a usage error. */
 export class PackSourceError extends Error {}
-
-/** Issues found before validation, about the source folder. */
-interface Problems {
-  entry: string
-  errors: PackageIssue[]
-  warnings: PackageIssue[]
-}
-
-const issue = (severity: 'error' | 'warning', code: string, file: string, path: string, message: string, hint?: string, line?: number, column?: number): PackageIssue => ({
-  severity, code, file, path, message, ...(hint ? { hint } : {}), ...(line !== undefined ? { line } : {}), ...(column !== undefined ? { column } : {}),
-})
-
-const pointer = (parent: string, key: string | number) => `${parent}/${String(key).replaceAll('~', '~0').replaceAll('/', '~1')}`
 
 // ---------------------------------------------------------------------------------------------
 // Source folder
@@ -144,9 +131,6 @@ const specShim: Plugin = {
   load: (id) => (id === SPEC_SHIM ? 'export function defineFilter(def) { return def }\n' : undefined),
 }
 
-/** Name of the default export's holder in the classic script run by `evaluate`. */
-const GLOBAL = '__ouafFilter'
-
 /** The two outputs of one bundle: `script.js` and the same code as a classic script, for `node:vm`. */
 interface Bundle {
   module: string
@@ -212,190 +196,119 @@ async function bundle(dir: string, p: Problems): Promise<Bundle | undefined> {
   }
 }
 
-/** Runs the bundle once, without Node APIs, and returns its default export. */
-async function evaluate(code: Bundle, p: Problems): Promise<unknown> {
-  // The same bundle as script.js, as a classic script: node:vm runs ES modules only behind a flag.
-  const logs: string[] = []
-  const log = (...args: unknown[]) => void logs.push(args.map(String).join(' '))
-  const context = createContext({ console: { log, info: log, warn: log, error: log, debug: log } }, {
-    name: `ouaf pack: ${p.entry}`,
-    codeGeneration: { strings: false, wasm: false },
-  })
-  try {
-    runInContext(code.classic, context, { filename: p.entry, timeout: RUN_TIMEOUT_MS })
-  } catch (e) {
-    const timeout = (e as { code?: string }).code === 'ERR_SCRIPT_EXECUTION_TIMEOUT'
-    p.errors.push(issue('error', 'run-error', p.entry, '',
-      timeout ? `${p.entry} did not finish within ${RUN_TIMEOUT_MS} ms when run to read its export.` : `${p.entry} threw when run to read its export: ${describe(e)}`,
-      timeout
-        ? 'The top level of filter.js runs once at pack time: keep loops and heavy work in setup or update.'
-        : 'The top level of filter.js runs once at pack time, without browser or Node APIs (no document, fetch, process).'))
-    return undefined
-  }
-  for (const l of logs) p.warnings.push(issue('warning', 'console', p.entry, '', `console output while packing: ${l}`, 'Remove top-level console calls.'))
-  const ns = (context as Record<string, unknown>)[GLOBAL] as { default?: unknown } | undefined
-  if (!ns || ns.default === undefined) {
-    p.errors.push(issue('error', 'no-default-export', p.entry, '', `${p.entry} has no default export.`,
-      'export default defineFilter({ id, name, version, license, requires, layers, … }) (spec §3.1).'))
-    return undefined
-  }
-  return ns.default
-}
+// ---------------------------------------------------------------------------------------------
+// The run of filter.js, in a process of its own (#223, `pack-run.ts`)
 
-function describe(e: unknown): string {
-  if (e && typeof e === 'object' && 'message' in e) {
-    const name = (e as { name?: unknown }).name
-    return `${typeof name === 'string' ? `${name}: ` : ''}${String((e as { message: unknown }).message)}`
-  }
-  return String(e)
-}
-
-/** A plain object of any realm (the run happens in another one): `{}`, `Object.create(null)`. */
-function isPlainObject(v: unknown): v is Record<string, unknown> {
-  if (v === null || typeof v !== 'object' || Array.isArray(v)) return false
-  const proto = Object.getPrototypeOf(v) as object | null
-  return proto === null || (Object.getPrototypeOf(proto) === null && (proto as { constructor?: { name?: string } }).constructor?.name === 'Object')
-}
-
-const SKIP = Symbol('skip')
+/** `pack-run.ts`: the only file the run's process may read. */
+const RUN_MODULE = fileURLToPath(new URL('./pack-run.ts', import.meta.url))
+/** Heap of the run's process (MB): a filter that allocates without bound is stopped there, not in the packer. */
+export const RUN_HEAP_MB = 256
+/**
+ * Node flags of the run's process: the permission model with nothing allowed but reading `RUN_MODULE` (no other file,
+ * no child process, worker, addon, WASI, inspector; no network from Node 25), no `eval` or `Function` from strings in
+ * any realm (the classic escape from `node:vm` through a function of the host realm), and a bounded heap.
+ */
+export const RUN_NODE_FLAGS: readonly string[] = [
+  '--permission',
+  `--allow-fs-read=${RUN_MODULE}`,
+  '--disallow-code-generation-from-strings',
+  `--max-old-space-size=${RUN_HEAP_MB}`,
+]
+/** Time the process may take to start and to convert the export, on top of `RUN_TIMEOUT_MS`. */
+const RUN_SLACK_MS = 5000
+/** Largest answer read from the process (bytes): far above a manifest (spec §18), small for the packer's memory. */
+const MAX_REPLY_BYTES = 16 * 1024 * 1024
 
 /**
- * Reports the getters and setters of `obj`. Reading one would run the author's code again, after the run's time
- * limit: a getter that never returns would hang the packer. Data is plain values anyway.
+ * Runs `runFilter` in a Node process started with the permission model (`pack-run.ts`): only `RUN_MODULE` may be read,
+ * the environment is empty, the heap bounded, and the process is killed after `RUN_TIMEOUT_MS` + `RUN_SLACK_MS`. The
+ * answer is data from an untrusted process: only issues of the expected shape and an object manifest are kept (the
+ * manifest is then validated with the package, as any).
  */
-function hasAccessors(obj: object, path: string, p: Problems): boolean {
-  let found = false
-  for (const key of Object.keys(obj)) {
-    const d = Object.getOwnPropertyDescriptor(obj, key)
-    if (!d || 'value' in d) continue
-    p.errors.push(issue('error', 'accessor-in-data', p.entry, pointer(path, key), `"${key}" is a getter or setter: data is plain values.`,
-      'Write the value itself; compute it in setup or update if it depends on the frame.'))
-    found = true
+export async function runIsolated(request: RunRequest): Promise<RunReply> {
+  const fail = (message: string, hint?: string): RunReply => ({
+    errors: [issue('error', 'run-error', request.entry, '', message, hint)],
+    warnings: [],
+  })
+  const args = [...RUN_NODE_FLAGS, RUN_MODULE, CHILD_FLAG]
+  // Windows needs SystemRoot to start a process; nothing else of the environment is passed.
+  const env = process.platform === 'win32' && process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}
+  const outcome = await new Promise<{ stdout: Buffer; stderr: string; code: number | null; timedOut: boolean; tooLarge: boolean } | Error>((done) => {
+    let child
+    try {
+      child = spawn(process.execPath, args, { env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
+    } catch (e) {
+      done(e as Error)
+      return
+    }
+    const out: Buffer[] = []
+    let outBytes = 0
+    let err = ''
+    let timedOut = false
+    let tooLarge = false
+    const timer = setTimeout(() => {
+      timedOut = true
+      child.kill('SIGKILL')
+    }, RUN_TIMEOUT_MS + RUN_SLACK_MS)
+    child.stdout.on('data', (chunk: Buffer) => {
+      outBytes += chunk.length
+      if (outBytes > MAX_REPLY_BYTES) {
+        tooLarge = true
+        child.kill('SIGKILL')
+      } else out.push(chunk)
+    })
+    child.stderr.on('data', (chunk: Buffer) => {
+      if (err.length < 64 * 1024) err += chunk.toString('utf8')
+    })
+    // The process may end before reading everything (a crash): its stdin then fails, which the outcome reports.
+    child.stdin.on('error', () => {})
+    child.on('error', (e) => {
+      clearTimeout(timer)
+      done(e)
+    })
+    child.on('close', (code) => {
+      clearTimeout(timer)
+      done({ stdout: Buffer.concat(out), stderr: err, code, timedOut, tooLarge })
+    })
+    child.stdin.end(JSON.stringify(request))
+  })
+  if (outcome instanceof Error) return fail(`${request.entry} could not be run: ${outcome.message}`)
+  if (outcome.timedOut) return { errors: [timeoutIssue(request.entry)], warnings: [] }
+  if (outcome.tooLarge) return fail(`${request.entry}: the run answered more than ${MAX_REPLY_BYTES / 1024 / 1024} MB of data.`)
+  if (outcome.code !== 0) {
+    if (/heap out of memory|Allocation failed/i.test(outcome.stderr)) {
+      return fail(`${request.entry} ran out of memory (${RUN_HEAP_MB} MB) when run to read its export.`,
+        'The top level of filter.js runs once at pack time: build large data in setup, or ship it as an asset.')
+    }
+    const last = outcome.stderr.trim().split('\n').filter((l) => l.trim()).at(-1)
+    return fail(`${request.entry}: the run stopped (exit code ${String(outcome.code)})${last ? `: ${last.trim().slice(0, 500)}` : ''}.`)
   }
-  return found
+  let reply: unknown
+  try {
+    reply = JSON.parse(outcome.stdout.toString('utf8'))
+  } catch {
+    return fail(`${request.entry}: the run did not answer valid JSON.`)
+  }
+  const r = reply as { manifest?: unknown; errors?: unknown; warnings?: unknown } | null
+  if (!r || typeof r !== 'object' || !Array.isArray(r.errors) || !Array.isArray(r.warnings)) {
+    return fail(`${request.entry}: the run did not answer a report.`)
+  }
+  const manifest = r.manifest
+  const hasManifest = manifest !== null && typeof manifest === 'object' && !Array.isArray(manifest)
+  return {
+    ...(hasManifest ? { manifest: manifest as Record<string, unknown> } : {}),
+    errors: r.errors.filter(isIssue),
+    warnings: r.warnings.filter(isIssue),
+  }
 }
 
-/** Converts manifest data to JSON values, reporting what JSON cannot hold (functions, NaN, class instances…). */
-function toJson(value: unknown, path: string, p: Problems, parents: unknown[]): unknown {
-  const fail = (code: string, message: string, hint?: string) => {
-    p.errors.push(issue('error', code, p.entry, path, message, hint))
-    return SKIP
-  }
-  switch (typeof value) {
-    case 'string':
-    case 'boolean':
-      return value
-    case 'number':
-      return Number.isFinite(value) ? value : fail('not-json', `${value} is not a JSON number.`)
-    case 'undefined':
-      return SKIP
-    case 'function':
-      return fail('function-in-data', 'A function is only allowed as setup, update, on.<event> or draw.<layer id> (spec §3.1, §12.3).',
-        'Move the logic into an event handler, update or a draw function; data stays plain values.')
-    case 'bigint':
-    case 'symbol':
-      return fail('not-json', `A ${typeof value} cannot be written to manifest.json.`)
-  }
-  if (value === null) return null
-  if (parents.includes(value)) return fail('cycle', 'This value contains itself: manifest data must be a tree.')
-  const next = [...parents, value]
-  if (Array.isArray(value)) {
-    const out: unknown[] = []
-    for (let i = 0; i < value.length; i++) {
-      const item: unknown = value[i]
-      if (item === undefined) {
-        fail('not-json', `${pointer(path, i)}: undefined in a list (JSON would write null).`)
-        continue
-      }
-      const v = toJson(item, pointer(path, i), p, next)
-      if (v !== SKIP) out.push(v)
-    }
-    return out
-  }
-  if (!isPlainObject(value)) {
-    const name = (Object.getPrototypeOf(value) as { constructor?: { name?: string } } | null)?.constructor?.name ?? 'object'
-    return fail('not-json', `A ${name} cannot be written to manifest.json: data is made of objects, lists, strings, numbers, booleans and null.`)
-  }
-  if (hasAccessors(value, path, p)) return SKIP
-  const out: Record<string, unknown> = {}
-  for (const key of Object.keys(value)) {
-    const v = toJson(value[key], pointer(path, key), p, next)
-    if (v !== SKIP) out[key] = v
-  }
-  return out
-}
-
-/** Separates the export of `filter.js` into the manifest (with `ouaf` and `script` filled in) and the script keys. */
-function split(def: unknown, p: Problems): Record<string, unknown> | undefined {
-  if (!isPlainObject(def)) {
-    p.errors.push(issue('error', 'not-an-object', p.entry, '', `The default export of ${p.entry} must be an object.`,
-      'export default defineFilter({ id, name, version, license, requires, layers, … }) (spec §3.1).'))
-    return undefined
-  }
-  if (hasAccessors(def, '', p)) return undefined
-  for (const key of ['on', 'draw'] as const) {
-    const v = def[key]
-    if (isPlainObject(v) && hasAccessors(v, `/${key}`, p)) return undefined
-  }
-  const script: Record<string, unknown> = { entry: 'script.js' }
-  let functions = 0
-  for (const key of ['setup', 'update'] as const) {
-    const v = def[key]
-    if (v === undefined) continue
-    if (typeof v === 'function') {
-      script[key] = true
-      functions++
-    } else p.errors.push(issue('error', 'not-a-function', p.entry, `/${key}`, `"${key}" must be a function.`))
-  }
-  for (const key of ['on', 'draw'] as const) {
-    const v = def[key]
-    if (v === undefined) continue
-    if (!isPlainObject(v)) {
-      p.errors.push(issue('error', 'not-an-object', p.entry, `/${key}`,
-        key === 'on' ? '"on" must be an object of event handlers: { smile(f, { face }) { … } }.' : '"draw" must be an object of draw functions by canvas layer id.'))
-      continue
-    }
-    const names: string[] = []
-    for (const [name, fn] of Object.entries(v)) {
-      if (fn === undefined) continue
-      if (typeof fn === 'function') names.push(name)
-      else p.errors.push(issue('error', 'not-a-function', p.entry, pointer(`/${key}`, name), `"${key}.${name}" must be a function.`))
-    }
-    if (names.length) {
-      script[key] = names
-      functions += names.length
-    }
-  }
-  if (typeof def.state === 'function') p.errors.push(issue('error', 'not-plain-data', p.entry, '/state', '"state" is the initial state: plain data, not a function.'))
-
-  const authored = def.script
-  if (authored !== undefined) {
-    if (!isPlainObject(authored)) {
-      p.errors.push(issue('error', 'script-section', p.entry, '/script', '"script" must be an object: { uses: [...] }.'))
-    } else {
-      for (const key of Object.keys(authored)) {
-        if (key === 'uses') continue
-        p.errors.push(issue('error', 'script-section', p.entry, pointer('/script', key), `"script.${key}" is filled in by ouaf pack from the functions of ${p.entry}.`,
-          'Only "script.uses" is written by hand (spec §12.2); remove this key.'))
-      }
-      if (authored.uses !== undefined) {
-        const uses = toJson(authored.uses, '/script/uses', p, [])
-        if (uses !== SKIP) {
-          if (functions) script.uses = uses
-          else p.warnings.push(issue('warning', 'unused-script-uses', p.entry, '/script/uses', '"script.uses" is ignored: the filter has no script functions.'))
-        }
-      }
-    }
-  }
-
-  const manifest: Record<string, unknown> = { ouaf: '1' }
-  for (const [key, value] of Object.entries(def)) {
-    if ((SCRIPT_KEYS as readonly string[]).includes(key) || key === 'script') continue
-    const v = toJson(value, pointer('', key), p, [def])
-    if (v !== SKIP) manifest[key] = v
-  }
-  if (functions) manifest.script = script
-  return manifest
+/** An issue as `runFilter` writes it. */
+function isIssue(v: unknown): v is PackageIssue {
+  if (!v || typeof v !== 'object') return false
+  const i = v as Record<string, unknown>
+  return (i.severity === 'error' || i.severity === 'warning') && ['code', 'file', 'path', 'message'].every((k) => typeof i[k] === 'string') &&
+    (i.hint === undefined || typeof i.hint === 'string') &&
+    (i.line === undefined || typeof i.line === 'number') && (i.column === undefined || typeof i.column === 'number')
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -417,8 +330,12 @@ export async function packFolder(dir: string, options: FilterPackOptions = {}): 
 
   if (entry) {
     const code = await bundle(dir, p)
-    const def = code === undefined ? undefined : await evaluate(code, p)
-    const manifest = def === undefined ? undefined : split(def, p)
+    const run = code === undefined ? undefined : await runIsolated({ code: code.classic, entry: p.entry })
+    if (run) {
+      p.errors.push(...run.errors)
+      p.warnings.push(...run.warnings)
+    }
+    const manifest = run?.manifest
     if (manifest) {
       files.set('manifest.json', enc.encode(`${JSON.stringify(manifest, null, 2)}\n`))
       if (manifest.script) files.set('script.js', enc.encode(code!.module))
