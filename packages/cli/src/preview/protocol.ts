@@ -94,7 +94,10 @@ export interface PreviewPageResult {
    * also derive it from the eyelids, so a blink can fire slightly below it.
    */
   signals: Partial<Record<PreviewSignal, PreviewPeak>>
-  /** Engine warnings (`engine.on('warning')`, the filters' load warnings) and errors (`engine.on('error')`). */
+  /**
+   * Engine warnings (`engine.on('warning')`, with their code in parentheses at the end), the filters' load warnings,
+   * and errors (`engine.on('error')`).
+   */
   warnings: string[]
   errors: string[]
   perf: {

@@ -103,7 +103,7 @@ test('a throwing listener becomes a warning; a throwing warning listener does no
     const warnings: string[] = []
     ;(window as unknown as { listenerWarnings: string[] }).listenerWarnings = warnings
     engine.on('warning', (w) => {
-      warnings.push(w.message)
+      warnings.push(`${w.code}: ${w.message}`)
       throw new Error('warning listener')
     })
     const off = engine.on('stats', () => {
@@ -114,6 +114,7 @@ test('a throwing listener becomes a warning; a throwing warning listener does no
   const warnings = () => page.evaluate(() => (window as unknown as { listenerWarnings: string[] }).listenerWarnings)
   // The next `stats` (about once per second) throws: one warning for it.
   await expect.poll(async () => (await warnings()).filter((m) => m.includes('stats listener')).length, POLL).toBe(1)
+  expect((await warnings()).find((m) => m.includes('stats listener'))).toMatch(/^listener: /)
   // Before the fix, the warning listener's own error was reported as a warning to itself, thousands of times.
   expect((await warnings()).filter((m) => m.includes('warning listener'))).toEqual([])
   // Rendering goes on. `ouaf.frames` only grows with each `stats` event (about once per second): poll, no fixed wait.

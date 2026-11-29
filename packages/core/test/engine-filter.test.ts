@@ -193,8 +193,8 @@ describe('loadFilter: content properties bound to params (spec §8, §9, §15, #
       dispose: (v) => void disposed.push(v),
     }
     const errors: Error[] = []
-    const warnings: string[] = []
-    const e = env({ error: (err) => void errors.push(err), warn: (m) => void warnings.push(m), ...overrides }, [sticker])
+    const warnings: Array<string | undefined>[] = []
+    const e = env({ error: (err) => void errors.push(err), warn: (...w) => void warnings.push(w), ...overrides }, [sticker])
     ;(e.loaders as Map<LoaderKind, AssetLoader>).set('image', image as AssetLoader)
     ;(e.loaders as Map<LoaderKind, AssetLoader>).set('video', image as AssetLoader)
     return { e, contexts, loaded, disposed, errors, warnings }
@@ -279,6 +279,6 @@ describe('loadFilter: content properties bound to params (spec §8, §9, §15, #
     const s = setup()
     const required = { ...manifest, params: { ...manifest.params, logo: { type: 'asset', accept: ['image/png'] } } }
     await loadFilter(1, memorySource({ manifest: required, files }), undefined, s.e)
-    expect(s.warnings).toEqual(['Filter "demo": parameter "logo" needs a file from the host; the layers showing it stay hidden until it is set.'])
+    expect(s.warnings).toEqual([['param-file-missing', expect.stringContaining('parameter "logo" needs a file from the host'), 'demo']])
   })
 })

@@ -45,7 +45,7 @@ software (headless browsers in CI: SwiftShader) gives meaningless absolute numbe
 | `faces` | Mean number of faces drawn per frame (`engine.faceCount`). |
 | `size` | Internal rendering size, `<width>×<height>`. |
 | `tracker` | The tracker in use (`EngineStats.tracker`; `(pending)`: the backend was not measured on this device yet, spec §16.4), `null` when not known. |
-| `errors`, `warnings` | What the engine reported during the case. |
+| `errors`, `warnings` | What the engine reported during the case (a warning ends with its code in parentheses, `(heavy-stack)`). |
 
 Values are rounded to 0.001.
 

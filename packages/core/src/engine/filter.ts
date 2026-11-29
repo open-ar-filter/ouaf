@@ -4,7 +4,7 @@
 import { formatIssues, validateManifest, type SpecRegistry, type Stage, type TManifest } from '@ouaf/spec'
 import { satisfies } from './semver.ts'
 import { Emitter } from './emitter.ts'
-import { IncompatibleEngineError, InvalidManifestError, InvalidParamError, MissingPluginError, OuafError, withParamErrors } from './errors.ts'
+import { IncompatibleEngineError, InvalidManifestError, InvalidParamError, MissingPluginError, OuafError, withParamErrors, type OuafWarningCode } from './errors.ts'
 import { boundAssetParams, contentRefs } from './content.ts'
 import { HostAssets } from './host-assets.ts'
 import { preloadAssets, resolveAssetRef, type AssetLoader, type FilterSource, type LoaderKind, type PreloadedAssets } from './assets.ts'
@@ -114,7 +114,8 @@ export interface FilterLoadEnv {
   bindingData: BindingDataSource
   /** Seed of a filter activation (spec §12.5); `FilterInstance.reseed` derives the layer sequences from it. */
   seed(filterId: string): number
-  warn(message: string): void
+  /** Reports a warning (`engine.on('warning')`), about `filter` when there is one. */
+  warn(code: OuafWarningCode, message: string, filter?: string): void
   /** Asynchronous failures (a host file refused, spec §15); default: `warn`. */
   error?(error: Error): void
 }
@@ -322,7 +323,7 @@ export async function loadFilter(
   for (const name of bound.keys()) {
     const def = manifest.params?.[name]
     if (def?.type === 'asset' && !def.optional && !(initialParams && Object.hasOwn(initialParams, name))) {
-      env.warn(`Filter "${manifest.id}": parameter "${name}" needs a file from the host; the layers showing it stay hidden until it is set.`)
+      env.warn('param-file-missing', `Filter "${manifest.id}": parameter "${name}" needs a file from the host; the layers showing it stay hidden until it is set.`, manifest.id)
     }
   }
   // Failures to load the initial files reject the filter; later ones are reported as errors.
@@ -330,7 +331,7 @@ export async function loadFilter(
   const reportParamError = (e: unknown) => {
     if (initialErrors) initialErrors.push(e)
     else if (e instanceof InvalidParamError && env.error) env.error(e)
-    else env.warn(`Filter "${manifest.id}": ${String(e)}`)
+    else env.warn('param', `Filter "${manifest.id}": ${String(e)}`, manifest.id)
   }
   // `apply: "reload"` parameters are applied at the next frame like live ones until the engine preloads and swaps
   // whole filters (ReloadHooks).
@@ -400,7 +401,7 @@ export async function loadFilter(
     bindings: script ?{ data: env.bindingData, params: reader, overrides: script.overrides.forLayer(i) } : { data: env.bindingData, params: reader },
     maxFaces: env.maxFaces,
     requiresFace: !!manifest.requires.face,
-    warn: (message) => env.warn(`Filter "${manifest.id}": ${message}`),
+    warn: (message) => env.warn('layer', `Filter "${manifest.id}": ${message}`, manifest.id),
   })
   const layers: LoadedLayer[] = []
   try {
@@ -423,7 +424,7 @@ export async function loadFilter(
     hostAssets,
     warnings,
     maxFaces: env.maxFaces,
-    onListenerError: (e) => env.warn(String(e)),
+    onListenerError: (e) => env.warn('listener', String(e), manifest.id),
     seed,
     random,
     layerRandom,

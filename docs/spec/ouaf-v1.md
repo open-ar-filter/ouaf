@@ -290,7 +290,8 @@ A host MAY stack several filters. Within a stage, order is the **stack** order, 
 
 - Deformations, color grading and voice effects are **chained** in that order.
 - Objects are **merged** and depth-sorted (below).
-- The background is **exclusive**: the last filter in the stack wins, and the engine SHOULD emit a warning.
+- The background is **exclusive**: the last filter in the stack wins, and the engine SHOULD emit a warning
+  (reference engine: code `background-conflict`).
 - Tracking (face, etc.) is **shared** by the whole stack: it is computed only once.
 - Filters are isolated from each other: each has its own sandbox and cannot read the others' state.
 
@@ -613,10 +614,10 @@ read a `data` asset (10.2).
   `font`, `src`, `lut`, `animation`, `size` and `scale`. `src` (`sticker`, `model`), `font` and `lut` take the name
   of an asset declared in `assets` that the property can show (8.1), not a path or `builtin:`; an engine preloads
   every such asset of a filter with a script (10.4), so the change shows at the next frame. `animation` takes the
-  name of a clip of the model, started from its beginning. Another value is ignored with a warning. Structural
-  properties (`type`, `id`, `anchor`, `faces`, `stage`, `kind`, `width`, `height`) cannot be set. A set value
-  **replaces** the property's binding, if any, or its `{ pick }`, until the script sets the property to `null`,
-  which restores the manifest value (fixed, picked or bound).
+  name of a clip of the model, started from its beginning. Another value is ignored with a warning (reference engine:
+  code `script`). Structural properties (`type`, `id`, `anchor`, `faces`, `stage`, `kind`, `width`, `height`) cannot
+  be set. A set value **replaces** the property's binding, if any, or its `{ pick }`, until the script sets the
+  property to `null`, which restores the manifest value (fixed, picked or bound).
 - A shader layer's `uniforms` are set **one by one**: `.set({ uniforms: { amount: 2 } })` only changes `amount`,
   and `{ uniforms: { amount: null } }` only restores `amount`'s manifest value (fixed or bound). A value has the
   uniform's type, given by its manifest value: a number (`float`), a boolean (`bool`), `[x, y]` or `[x, y, z]`
@@ -722,7 +723,8 @@ The sandbox runs the script off the rendering thread: a slow script makes its ow
   answer adds, so that a slow device does not stop a script that does not loop. The engine emits an `error` event
   with the code `script-stopped`; the rest of the filter (layers, bindings, animations already started) keeps
   working. The script stays stopped until the filter is activated again.
-- An engine SHOULD emit a warning when the script answers more slowly than the rendering frame rate.
+- An engine SHOULD emit a warning when the script answers more slowly than the rendering frame rate (reference
+  engine: code `script-slow`; the script's other problems, such as an exception in a function, have the code `script`).
 
 ## 13. Events
 

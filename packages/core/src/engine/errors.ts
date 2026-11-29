@@ -5,6 +5,40 @@
 import type { Issue, PackageProblemCode, ZipErrorCode } from '@ouaf/spec'
 import { ParamError, type ParamErrorCode } from '../params/errors.ts'
 
+/**
+ * Stable code of an `EngineWarning` (#229), for translation or handling: one per kind of problem the engine went on
+ * after (kebab-case, as `OuafErrorCode`). The message says more, and may change; the code does not.
+ */
+export type OuafWarningCode =
+  /** A listener or callback of the host threw (`on(…)`, `filter.on(…)`, `onProgress`); the others still ran. */
+  | 'listener'
+  /** An export has no sound: the clip's audio track cannot be copied (`clip.audioError`). */
+  | 'export-no-audio'
+  /** The GPU context was lost (spec §15.5); filters whose shader was drawing are disabled (`GpuContextLostError`). */
+  | 'gpu-context-lost'
+  /** The filter stack takes most of the time between frames on the main thread: it may not keep up on this device. */
+  | 'heavy-stack'
+  /** Several active filters draw a background: only the last one is shown (spec §7). */
+  | 'background-conflict'
+  /** An `asset` param needs a file from the host: the layers showing it stay hidden until it is set (spec §9). */
+  | 'param-file-missing'
+  /** Applying a param failed after the filter was added, not for an invalid value (that is an `InvalidParamError`). */
+  | 'param'
+  /** A layer cannot do something its declaration asks (a missing animation, too many warp centres…). */
+  | 'layer'
+  /** A render pass plugin reported a problem. */
+  | 'render-pass'
+  /** The backend the host forced (`EngineOptions.trackerBackend`) is unknown here: the tracker measures instead. */
+  | 'tracker-backend'
+  /** A tracker or one of its paths is unavailable or failed, and a slower one is used (GPU → CPU, 2D canvas crops…). */
+  | 'tracker-fallback'
+  /** Another problem of the face tracker (a frame it could not track, a setting it could not apply…). */
+  | 'tracker'
+  /** A filter's script answers more slowly than the frame rate: its commands are late (spec §12.7). */
+  | 'script-slow'
+  /** A filter's script reported a problem: a handler threw, an invalid call, a font it cannot use (spec §12.7). */
+  | 'script'
+
 /** Stable code of an `OuafError`, for translation or handling: one per kind of failure (kebab-case). */
 export type OuafErrorCode =
   | 'invalid-manifest'

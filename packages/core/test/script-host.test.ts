@@ -31,6 +31,8 @@ function hostSetup(code: string, options: Partial<ScriptHostOptions> = {}) {
   const opacity = compileNumberBinding(1, { fallback: 1, name: 'opacity' }, env(overrides.forLayer(0)))
   compileBinding('', { type: 'string', fallback: '', name: 'text' }, env(overrides.forLayer(0)))
   const warnings: string[] = []
+  /** The codes of `warnings` (#229), in the same order. */
+  const warningCodes: string[] = []
   const errors: OuafError[] = []
   const emits: Array<[string, unknown]> = []
   let conn: ReturnType<typeof runtime> | undefined
@@ -44,7 +46,10 @@ function hostSetup(code: string, options: Partial<ScriptHostOptions> = {}) {
     frameData: new FrameDataBuilder(['face.pose'], []),
     seed: 1,
     connect: async () => (conn = runtime()),
-    warn: (m) => void warnings.push(m),
+    warn: (code, m) => {
+      warnings.push(m)
+      warningCodes.push(code)
+    },
     error: (e) => void errors.push(e),
     emit: (name, data) => void emits.push([name, data]),
     ...options,
@@ -59,7 +64,7 @@ function hostSetup(code: string, options: Partial<ScriptHostOptions> = {}) {
     aspect: 0.75,
   }
   const out = new Float64Array(1)
-  return { host, overrides, opacity: () => (opacity.write(0, out, 0), out[0]!), warnings, errors, emits, source, conn: () => conn! }
+  return { host, overrides, opacity: () => (opacity.write(0, out, 0), out[0]!), warnings, warningCodes, errors, emits, source, conn: () => conn! }
 }
 
 describe('script host', () => {
@@ -217,6 +222,7 @@ describe('script host', () => {
     await s.host.start({}, 0)
     await idle(s.host)
     s.host.beginFrame()
+    expect(new Set(s.warningCodes)).toEqual(new Set(['script']))
     expect(s.warnings.join('\n')).toMatch(/no property "anchor" a script can set \(settable: opacity, text\)/)
     expect(s.warnings.join('\n')).toMatch(/"x" is not a valid "opacity"/)
     expect(s.warnings.join('\n')).toMatch(/only numbers, colors and vectors can be animated/)
@@ -743,6 +749,7 @@ describe('script host: answers, checked and applied (spec §12.4, §12.7)', () =
     expect(s.warnings).toEqual([])
     s.host.endFrame(1, s.source)
     for (let i = 0; i < 60; i++) s.host.endFrame(1 + i / 30, s.source)
+    expect(s.warningCodes).toEqual(['script-slow'])
     expect(s.warnings).toEqual(['Filter "test": the script answers more slowly than the frame rate; its commands are late (spec §12.7).'])
     expect(s.sent).toHaveLength(2) // init and one frame
   })

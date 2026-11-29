@@ -50,7 +50,7 @@ export interface FaceTrackerOptions {
    */
   blendshapes?: boolean
   /** Receives non-fatal problems (GPU fallback, unexpected blendshape layout). Default: `console.warn`. */
-  onWarning?: (message: string, cause?: unknown) => void
+  onWarning?: (message: string, cause?: unknown, code?: 'tracker-fallback') => void
   /**
    * Which MediaPipe wasm loader to use. `'classic'` (default) loads `vision_wasm_internal.js` with a `<script>` tag
    * (page) or `importScripts` (classic worker). Module workers have no `importScripts`: use `'module'`, which loads
@@ -167,7 +167,7 @@ export async function createFaceTrackerWith(options: FaceTrackerOptions, backend
       return await open('GPU')
     } catch (err) {
       if (options.cpuFallback === false) throw err
-      warn('GPU delegate unavailable, falling back to CPU face tracking.', err)
+      warn('GPU delegate unavailable, falling back to CPU face tracking.', err, 'tracker-fallback')
     }
   }
   return open('CPU')

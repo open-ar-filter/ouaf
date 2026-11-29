@@ -99,7 +99,7 @@ async function measure(c: BenchCase, warmup: number, frames: number, progress: (
       ...(BACKEND ? { trackerBackend: BACKEND } : {}),
     })
     engine.on('error', (e) => errors.push(e.message))
-    engine.on('warning', (w) => warnings.push(w.message))
+    engine.on('warning', (w) => warnings.push(`${w.message} (${w.code})`))
     engine.on('stats', (s) => (stats = s))
     if (c.filters.length > 0) await engine.setFilters(c.filters)
     source = await OfflineVideoSource.open(new URL(`test-media/${c.clip}.mp4`, document.baseURI).href)

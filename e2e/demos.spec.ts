@@ -49,7 +49,7 @@ interface Rendered {
   /** Share of pixels that differ clearly (more than 24/255 on a channel) from the raw frame. */
   changed: number
   errors: string[]
-  warnings: string[]
+  warnings: Array<{ code: string; message: string }>
 }
 
 for (const demo of demos) {

@@ -179,7 +179,7 @@ test('ouaf_faceMask covers the face and nothing else', async ({ page }) => {
 
 test('a second background filter is ignored with a warning; the video covers the background', async ({ page }) => {
   await open(page, `source=pesquet-talk&autostart&filter=${F}/shader-background/&filter=${F}/shader-background/`, false)
-  await expect.poll(() => page.evaluate(() => window.ouaf!.warnings.some((w) => w.includes('Several filters draw a background'))), POLL).toBe(true)
+  await expect.poll(() => page.evaluate(() => window.ouaf!.warnings.some((w) => w.code === 'background-conflict')), POLL).toBe(true)
   const [s] = await means(page, [ALL])
   expect(s!.chroma).toBeGreaterThan(5)
   expect(s!.r).toBeLessThan(200)
@@ -316,7 +316,7 @@ test('a context loss without author shaders disables nothing; layers render agai
   await open(page, `source=pesquet-talk&autostart&filter=${F}/color-noir/`, false)
   await expect.poll(async () => check((await means(page, [ALL]))[0]!, (s) => s.chroma < 2 && s.r > 10), POLL).toBe(true)
   await loseContext(page, 500)
-  await expect.poll(() => page.evaluate(() => window.ouaf!.warnings.some((w) => w.includes('GPU context was lost'))), POLL).toBe(true)
+  await expect.poll(() => page.evaluate(() => window.ouaf!.warnings.some((w) => w.code === 'gpu-context-lost')), POLL).toBe(true)
   await expect.poll(() => page.evaluate(() => window.ouaf!.engine.contextLost), POLL).toBe(false)
   expect(await page.evaluate(() => [window.ouaf!.errors, window.ouaf!.engine.filters[0]!.enabled])).toEqual([[], true])
   // The LUT and the render targets are rebuilt: black and white video again.

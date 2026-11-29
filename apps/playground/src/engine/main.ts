@@ -9,7 +9,7 @@ import {
 } from '@ouaf/core/internal'
 import {
   CameraSource, OfflineVideoSource, VideoFileSource, createDefaultFaceTracker, createEngine, memorySource,
-  type Engine, type EngineStats, type FilterHandle, type OuafPlugin, type PerformanceEvent, type VideoExport,
+  type Engine, type EngineStats, type EngineWarning, type FilterHandle, type OuafPlugin, type PerformanceEvent, type VideoExport,
   type VideoSource
 } from '@ouaf/core'
 import * as publicApi from '@ouaf/core'
@@ -30,7 +30,7 @@ declare global {
       memorySource: typeof memorySource
       stats: EngineStats | undefined
       frames: number
-      warnings: string[]
+      warnings: EngineWarning[]
       errors: string[]
       events: Array<{ name: string; faceId: number; side: string | null }>
       /** `performance` events (spec §16.3), oldest first. */
@@ -161,7 +161,7 @@ const hook = {
   memorySource,
   stats: undefined as EngineStats | undefined,
   frames: 0,
-  warnings: [] as string[],
+  warnings: [] as EngineWarning[],
   errors: [] as string[],
   events: [] as Array<{ name: string; faceId: number; side: string | null }>,
   performance: perf.events,
@@ -184,8 +184,8 @@ engine.on('stats', (s) => {
   show('stats', `${s.fps.toFixed(1)} fps, tracking ${s.trackingHz.toFixed(1)} Hz, ${s.faces} face(s), ${s.frameMs.toFixed(2)} ms/frame, ${s.width}×${s.height}, ${s.tracker ?? 'no tracker'}`)
 })
 engine.on('warning', (w) => {
-  hook.warnings.push(w.message)
-  show(`warning ${hook.warnings.length}`, w.message)
+  hook.warnings.push(w)
+  show(`warning ${hook.warnings.length}`, `${w.message} (${w.code})`)
 })
 engine.on('error', (e) => {
   hook.errors.push(e.message)

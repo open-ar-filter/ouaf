@@ -494,8 +494,8 @@ browser cannot load fonts in the script's Worker, the platform font is used and 
   covers them) but never slows the rendering. Events are queued, never dropped, except while the filter is disabled or
   hidden: past 256 waiting events, only the last `message:<name>` of each name and `paramChange` of each parameter stay.
 - **Watchdog**: a script that does not answer within **1 s** (`setup` included) is stopped (`script-stopped`); the
-  layers, bindings and running animations go on. An exception in a function is reported as a warning and the script
-  keeps running.
+  layers, bindings and running animations go on. An exception in a function is reported as a warning (code `script`;
+  `script-slow` when the script answers more slowly than the frame rate) and the script keeps running.
 - Use `frame.time` and `f.after` rather than `Date.now()` or `setTimeout`, and `f.random()` rather than
   `Math.random()`: media time and the seed make offline renders reproducible (§12.5).
 

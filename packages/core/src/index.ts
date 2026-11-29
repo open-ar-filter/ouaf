@@ -29,9 +29,9 @@ export { type ParamChange } from './params/store.ts'
 
 // Errors
 export {
-  OuafError, type OuafErrorCode, AssetError, GpuContextLostError, GpuStalledError, IncompatibleEngineError,
-  IncompatibleSourceError, InvalidManifestError, InvalidParamError, MissingPluginError, PackageError,
-  type PackageErrorReason, ShaderCompileError, type ShaderErrorDetail
+  OuafError, type OuafErrorCode, type OuafWarningCode, AssetError, GpuContextLostError, GpuStalledError,
+  IncompatibleEngineError, IncompatibleSourceError, InvalidManifestError, InvalidParamError, MissingPluginError,
+  PackageError, type PackageErrorReason, ShaderCompileError, type ShaderErrorDetail
 } from './engine/errors.ts'
 export { type ParamErrorCode } from './params/errors.ts'
 

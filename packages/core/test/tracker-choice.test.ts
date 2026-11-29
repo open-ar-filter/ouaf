@@ -64,15 +64,21 @@ function fake(name: string, options: { ms?: number; async?: boolean; eager?: boo
 
 function env(options: Partial<TrackerEnv> & { stored?: unknown } = {}) {
   const warnings: string[] = []
+  /** The codes of `warnings` (#229). */
+  const codes: string[] = []
   let stored = options.stored
   return {
     env: {
       assetsBaseUrl: '/',
-      warn: (m: string) => void warnings.push(m),
+      warn: (m: string, _cause?: unknown, code = 'tracker') => {
+        warnings.push(m)
+        codes.push(code)
+      },
       ...(options.backend ? { backend: options.backend } : {}),
       store: { get: () => stored, set: (v: unknown) => void (stored = v) },
     } satisfies TrackerEnv,
     warnings,
+    codes,
     get stored() {
       return stored
     },
@@ -153,6 +159,7 @@ describe('choosingFaceTracker (spec §16.4)', () => {
     const e = env({ backend: 'NPU' })
     const unknown = await impl.create(CONFIG, e.env)
     expect(unknown.backend).toEqual({ name: 'LiteRT', source: 'pending' })
+    expect(e.codes).toEqual(['tracker-backend'])
     expect(e.warnings).toEqual(['Unknown or unavailable face tracker backend "NPU" (here: LiteRT, CPU); choosing it by measuring.'])
   })
 
@@ -163,6 +170,7 @@ describe('choosingFaceTracker (spec §16.4)', () => {
     const e = env()
     const t = await choosingFaceTracker({ id: 'face', candidates: () => [lite.candidate, gpu.candidate, cpu.candidate] }).create(CONFIG, e.env)
     expect(t.backend).toEqual({ name: 'GPU', source: 'pending' })
+    expect(e.codes).toEqual(['tracker-fallback'])
     expect(e.warnings).toEqual(['The LiteRT face tracker could not start; trying GPU: LiteRT unavailable'])
     // The benchmark has nothing left to compare once CPU fails too.
     t.benchmark!()
@@ -197,6 +205,7 @@ describe('choosingFaceTracker (spec §16.4)', () => {
     out.count = 1
     await t.track(input, 10, 1, out) // no error: the frame has no face, and CPU takes over
     expect(out.count).toBe(0)
+    expect(e.codes).toEqual(['tracker-fallback'])
     expect(e.warnings).toEqual(['The LiteRT face tracker failed (LiteRT broke); switching to CPU.'])
     expect(t.backend).toEqual({ name: 'CPU', source: 'only' })
     await t.track(input, 11, 1.1, out)
@@ -273,6 +282,7 @@ describe('choosingFaceTracker: edge cases', () => {
     expect(seen).toEqual([CONFIG])
     expect((error as Error).message).toBe('No face tracker could start (GPU, CPU).')
     expect((error as Error).cause).toBe(cause)
+    expect(e.codes).toEqual(['tracker-fallback', 'tracker'])
     expect(e.warnings).toEqual(['The GPU face tracker could not start; trying CPU: GPU unavailable', 'The CPU face tracker could not start: CPU unavailable'])
   })
 
@@ -367,6 +377,7 @@ describe('choosingFaceTracker: edge cases', () => {
     await vi.waitFor(() => expect(t.measuring).toBe(false))
     expect(cpuOpens).toBe(1)
     expect(t.backend).toEqual({ name: 'LiteRT', source: 'only' })
+    expect(e.codes).toEqual(['tracker'])
     expect(e.warnings).toEqual(['Could not open the CPU face tracker to measure it: no wasm'])
   })
 
