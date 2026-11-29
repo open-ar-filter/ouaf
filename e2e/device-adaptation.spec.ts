@@ -12,6 +12,10 @@ import { expect, test, type Page } from './fixtures.ts'
 
 const POLL = { timeout: 60_000, intervals: [250, 500, 1000] }
 
+// The governor judges tracking rates measured in real time, on a runner that may be busy: one retry on CI (#234).
+// A test that passes on its retry is reported as flaky, not hidden.
+test.describe.configure({ retries: process.env.CI ? 1 : 0 })
+
 async function open(page: Page, query: string): Promise<void> {
   await page.goto(`/engine.html?source=pesquet-talk&autostart&${query}`)
   await page.waitForFunction(() => ((window.ouaf?.frames ?? 0) > 0 && (window.ouaf?.engine.filters.length ?? 0) > 0) || (window.ouaf?.errors.length ?? 0) > 0, undefined, {
@@ -92,7 +96,9 @@ test('the stress demo under slow tracking: degraded in order, hidden, shown agai
       return `stress ${phase}: ${s.fps.toFixed(1)} fps, tracking ${s.trackingHz.toFixed(1)} Hz, ${s.faces} face(s), ${s.frameMs.toFixed(1)} ms/frame, render scale ${s.renderScale}`
     }, phase)
   console.log(await stats('slow tracking'))
-  await expect.poll(() => events(page), POLL).toContain('unsupported[blendshapes,extraFaces,resolution]')
+  // Four governor steps, each judged over a few seconds of frames: the stack renders at 2 to 3 fps on CI runners while
+  // the filter is drawn, so the steps take longer there (once over 60 s).
+  await expect.poll(() => events(page), { ...POLL, timeout: 150_000 }).toContain('unsupported[blendshapes,extraFaces,resolution]')
   expect(await events(page)).toEqual([
     'degraded[blendshapes]',
     'degraded[blendshapes,extraFaces]',

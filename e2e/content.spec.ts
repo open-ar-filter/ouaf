@@ -1,4 +1,4 @@
-import { expect, test, type Page } from './fixtures.ts'
+import { expect, renderedFrames, test, type Page } from './fixtures.ts'
 
 /**
  * Content properties bound to params (#140) on `/engine.html`: `filters/fixtures/content/` lays screen layers out on
@@ -177,7 +177,7 @@ test('an asset param shows the host\'s file; a file that fails the checks is ref
   const [, fake] = await page.evaluate(() => window.paramErrors!)
   expect(fake).toMatchObject({ name: 'InvalidParamError', reason: 'content', param: 'logo' })
   expect(fake!.message).toMatch(/"fake\.png": its content is text, not an image this parameter accepts/)
-  await page.waitForTimeout(300)
+  await renderedFrames(page)
   expect(near(await logo(), [255, 0, 255], 12)).toBe(true)
   expect(await page.evaluate(() => (window.ouaf!.engine.filters[0]!.params.logo as File).name)).toBe('logo.png')
 

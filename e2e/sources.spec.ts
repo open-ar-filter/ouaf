@@ -153,7 +153,12 @@ test('a still image is tracked in IMAGE mode and keeps rendering, with time goin
     const bitmap = await createImageBitmap((window as unknown as { clipCanvas: HTMLCanvasElement }).clipCanvas)
     window.ouafProbe = []
     await engine.setSource(bitmap)
-    await new Promise((resolve) => setTimeout(resolve, 4000)) // switching the tracker to IMAGE mode takes ~2 s on SwiftShader
+    // Switching the tracker to IMAGE mode takes ~2 s on SwiftShader: until a few tracked frames, half a second in.
+    const tracked = () => (window.ouafProbe ?? []).filter((s) => s.faces === 1)
+    for (let t0 = performance.now(); performance.now() - t0 < 60_000; ) {
+      if (tracked().length > 5 && (tracked().at(-1)?.time ?? 0) > 0.5) break
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    }
     return { regime: engine.regime, samples: window.ouafProbe.slice() }
   })
   expect(await errors(page)).toEqual([])
@@ -186,7 +191,12 @@ test('a canvas is read directly on every animation frame, as a live source', asy
     draw()
     window.ouafProbe = []
     await engine.setSource(canvas)
-    await new Promise((resolve) => setTimeout(resolve, 3000))
+    // Until a few tracked frames where the face has moved.
+    const tracked = () => (window.ouafProbe ?? []).filter((s) => s.faces === 1)
+    for (let t0 = performance.now(); performance.now() - t0 < 60_000; ) {
+      if (tracked().length > 5 && new Set(tracked().map((s) => s.x)).size > 1) break
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    }
     drawing = false
     return { regime: engine.regime, samples: window.ouafProbe.slice() }
   }, CLIP)
@@ -210,17 +220,21 @@ test('the last setSource wins over one that is still loading its image; clearSou
       img.src = canvas.toDataURL()
       return img
     }
+    /** `n` animation frames: the engine reads a canvas source on each. */
+    const frames = async (n: number) => {
+      for (let i = 0; i < n; i++) await new Promise((resolve) => requestAnimationFrame(resolve))
+    }
     const slow = engine.setSource(image())
     await engine.setSource(canvas)
     await slow
-    await new Promise((resolve) => setTimeout(resolve, 200))
+    await frames(2)
     const afterCanvas = engine.regime
     // A cleared source stays cleared: nothing is rendered once the image is ready.
     const cleared = engine.setSource(image())
     engine.clearSource()
     await cleared
     window.ouafProbe = []
-    await new Promise((resolve) => setTimeout(resolve, 300))
+    await frames(10)
     return { afterCanvas, rendered: window.ouafProbe.length }
   })
   expect(await errors(page)).toEqual([])
@@ -237,7 +251,7 @@ async function liveDraws(page: Page): Promise<number[][]> {
     for (let run = 0; run < 2; run++) {
       window.ouafProbe = []
       await engine.setSource(canvas)
-      await new Promise((resolve) => setTimeout(resolve, 300))
+      while (window.ouafProbe.length < 3) await new Promise((resolve) => requestAnimationFrame(resolve))
       draws.push(window.ouafProbe.slice(0, 3).map((s) => s.random))
     }
     engine.clearSource()

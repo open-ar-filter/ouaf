@@ -1,4 +1,4 @@
-import { expect, test, type Page } from './fixtures.ts'
+import { expect, renderedFrames, test, type Page } from './fixtures.ts'
 
 /**
  * Public engine API (#11) on `/engine.html`: `engine.send` reaches every filter's script, `engine.on('filter:<name>')`
@@ -44,7 +44,8 @@ test('engine.send reaches every filter; engine.on("filter:<name>") says which on
   // handle.send targets one filter only.
   await page.evaluate(() => window.ouaf!.engine.filters[1]!.send('tint', '#00ff00'))
   await expect.poll(() => page.evaluate(() => window.engineEvents!.length), POLL).toBe(3)
-  await page.waitForTimeout(500)
+  // The other script answers no message: a few frames, and still one event.
+  await renderedFrames(page, 5)
   expect(await page.evaluate(() => window.engineEvents!.slice(2))).toEqual([{ key: b, same: true, data: 2 }])
 })
 

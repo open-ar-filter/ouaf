@@ -8,6 +8,10 @@ import { expect, test, type Page } from './fixtures.ts'
 
 const POLL = { timeout: 60_000, intervals: [250, 500, 1000] }
 
+// Rates of a worker measured in real time (and a CPU-throttled page), on a runner that may be busy: one retry on CI
+// (#234). A test that passes on its retry is reported as flaky, not hidden.
+test.describe.configure({ retries: process.env.CI ? 1 : 0 })
+
 async function open(page: Page, query: string): Promise<void> {
   await page.goto(`/engine.html?${query}`)
   await page.waitForFunction(() => ((window.ouaf?.stats?.faces ?? 0) > 0 && (window.ouaf?.stats?.trackingHz ?? 0) > 0) || (window.ouaf?.errors.length ?? 0) > 0, undefined, { timeout: 60_000 })
@@ -19,12 +23,13 @@ const stats = (page: Page) => page.evaluate(() => window.ouaf!.stats!)
 test('forced LiteRT.js: tracks the clip in a worker, WebGL2 crops read back async, VideoFrame transfer', async ({ page }) => {
   await open(page, 'source=pesquet-closeup&autostart&backend=litert&filter=/filters/fixtures/dot-tint/')
   await expect.poll(async () => (await stats(page)).tracker, POLL).toBe('LiteRT.js wasm in a worker, WebGL2 crops read back async, VideoFrame (forced)')
-  // Tracking keeps up with the clip on a desktop, with ≈ nothing on the main thread.
-  await page.waitForTimeout(3000)
+  // Tracking keeps up with the clip on a desktop, with ≈ nothing on the main thread. The rate is measured over 3 s:
+  // until it is above the floor of this test (12 to 25 Hz on CI runners).
+  await expect.poll(async () => (await stats(page)).trackingHz, POLL).toBeGreaterThan(3)
   const s = await stats(page)
   console.log(`LiteRT.js: ${s.trackingHz.toFixed(1)} Hz, ${s.fps.toFixed(1)} fps, main-thread tracking ${s.trackMs.toFixed(2)} ms/frame`)
   expect(s.faces).toBe(1)
-  expect(s.trackingHz).toBeGreaterThan(3) // how fast depends on the machine: ≈ 10 Hz on a 2-vCPU CI runner
+  // The hand-off to the worker: 0.06 to 0.15 ms per frame on CI runners.
   expect(s.trackMs).toBeLessThan(2)
   expect(await page.evaluate(() => window.ouaf!.warnings)).toEqual([])
 })
@@ -38,11 +43,9 @@ test('LiteRT.js fallbacks: 2D-canvas crops and ImageBitmap transfer', async ({ p
 test('sync readback (?readback=sync): each crop read back before its landmark model', async ({ page }) => {
   await open(page, 'source=pesquet-closeup&autostart&backend=litert&readback=sync&filter=/filters/fixtures/dot-tint/')
   await expect.poll(async () => (await stats(page)).tracker, POLL).toBe('LiteRT.js wasm in a worker, WebGL2 crops, VideoFrame (forced)')
-  await page.waitForTimeout(2000)
-  const s = await stats(page)
-  expect(s.faces).toBe(1)
   // It runs; how fast depends on the machine (9.6 Hz on a 2-vCPU CI runner).
-  expect(s.trackingHz).toBeGreaterThan(3)
+  await expect.poll(async () => (await stats(page)).trackingHz, POLL).toBeGreaterThan(3)
+  expect((await stats(page)).faces).toBe(1)
   expect(await page.evaluate(() => window.ouaf!.warnings)).toEqual([])
 })
 
@@ -57,11 +60,9 @@ test('nothing is fetched from another origin by the LiteRT.js tracker (docs/priv
   const urls: string[] = []
   page.on('request', (r) => void urls.push(r.url()))
   await open(page, 'source=pesquet-closeup&autostart&backend=litert&filter=/filters/fixtures/dot-tint/')
-  await page.waitForTimeout(1000)
+  // Once the worker has loaded its runtime and its models (its requests are the page's in Chromium).
+  await expect.poll(() => urls.some((u) => u.includes('/models/face_landmarks_detector.tflite')) && urls.some((u) => u.includes('/litert/wasm/litert_wasm')), POLL).toBe(true)
   expect(urls.filter((u) => !u.startsWith(baseURL!) && !u.startsWith('data:') && !u.startsWith('blob:'))).toEqual([])
-  // Its own files were loaded (the worker's requests are the page's in Chromium).
-  expect(urls.some((u) => u.includes('/models/face_landmarks_detector.tflite'))).toBe(true)
-  expect(urls.some((u) => u.includes('/litert/wasm/litert_wasm'))).toBe(true)
 })
 
 test('the governor drops only what LiteRT.js can shed: blendshapes, never the analysis resolution', async ({ page }) => {

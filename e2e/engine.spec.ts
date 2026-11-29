@@ -139,9 +139,8 @@ test('params animate over their transition and presets apply', async ({ page }) 
   // An 8 s transition (much longer than a software-rendered screenshot takes): partway through, blue is partly back.
   await page.evaluate(() => window.ouaf!.engine.filters[0]!.applyPreset('none', { transition: 8000 }))
   const during = await sample(page)
-  await page.waitForTimeout(8000)
-  const after = await sample(page)
-  expect(during.b).toBeLessThan(after.b - 3)
+  // Until the blue has come back by more than the noise, however long the frames take to render.
+  await expect.poll(async () => (await sample(page)).b, { timeout: 60_000, intervals: [500, 1000] }).toBeGreaterThan(during.b + 3)
   expect(await page.evaluate(() => window.ouaf!.engine.filters[0]!.params)).toEqual({ tint: 0 })
 })
 
