@@ -79,69 +79,13 @@ test('a filter folder is tracked, drawn and driven by its params', async ({ page
   await expect.poll(async () => check(await sample(page), (s) => s.b > 20 && s.green > 50), POLL).toBe(true)
 })
 
-test('stack operations and API errors', async ({ page }) => {
-  await open(page, `source=pesquet-closeup&autostart&filter=${FIXTURE}`)
-  const result = await page.evaluate(async () => {
-    const { engine, memorySource, core } = window.ouaf!
-    const base = { ouaf: '1', name: 'T', version: '1.0.0', license: 'CC0-1.0', requires: {} }
-    const errorOf = async (p: Promise<unknown>) => {
-      try {
-        await p
-        return 'no error'
-      } catch (e) {
-        return e instanceof core.OuafError ? e.code : String(e)
-      }
-    }
-    const out: Record<string, unknown> = {}
-    out.invalid = await errorOf(engine.addFilter(memorySource({ manifest: { ...base, id: 'bad', layers: [{ type: 'text', anchor: 'nose' }] } })))
-    out.plugin = await errorOf(engine.addFilter(memorySource({ manifest: { ...base, id: 'p', requires: { plugins: ['mood@^1'] }, layers: [] } })))
-    out.engine = await errorOf(engine.addFilter(memorySource({ manifest: { ...base, id: 'e', engine: '^2', layers: [] } })))
-    out.param = (() => {
-      try {
-        engine.filters[0]!.setParam('tint', 5)
-        return 'no error'
-      } catch (e) {
-        return e instanceof core.OuafError ? e.code : String(e)
-      }
-    })()
-    out.afterErrors = engine.filters.map((f) => f.id)
-
-    const a = await engine.addFilter(memorySource({ manifest: { ...base, id: 'a', requires: { plugins: ['playground@^1'] }, layers: [{ type: 'playground:tint', color: '#ff0000', amount: 0 }] } }))
-    const b = await engine.addFilter(memorySource({ manifest: { ...base, id: 'b', layers: [] } }))
-    out.added = engine.filters.map((f) => f.id)
-    b.moveTo(0)
-    out.moved = engine.filters.map((f) => `${f.id}:${f.index}`)
-    a.remove()
-    out.removed = [engine.filters.map((f) => f.id), a.removed]
-    const swapped = await engine.setFilters([memorySource({ manifest: { ...base, id: 'c', layers: [] } })])
-    out.swapped = [swapped.map((f) => f.id), engine.filters.map((f) => f.id)]
-    out.keepOnFailure = await errorOf(engine.setFilters([memorySource({ manifest: { ...base, id: 'bad', layers: [{ type: 'nope' }] } })]))
-    out.kept = engine.filters.map((f) => f.id)
-    return out
-  })
-  expect(result).toEqual({
-    invalid: 'invalid-manifest',
-    plugin: 'missing-plugin',
-    engine: 'incompatible-engine',
-    param: 'invalid-param',
-    afterErrors: ['dot-tint'],
-    added: ['dot-tint', 'a', 'b'],
-    moved: ['b:0', 'dot-tint:1', 'a:2'],
-    removed: [['b', 'dot-tint'], true],
-    swapped: [['c'], ['c']],
-    keepOnFailure: 'invalid-manifest',
-    kept: ['c'],
-  })
-})
-
 test('params animate over their transition and presets apply', async ({ page }) => {
   await open(page, `source=pesquet-closeup&autostart&filter=${FIXTURE}`)
   // An 8 s transition (much longer than a software-rendered screenshot takes): partway through, blue is partly back.
   await page.evaluate(() => window.ouaf!.engine.filters[0]!.applyPreset('none', { transition: 8000 }))
   const during = await sample(page)
-  await page.waitForTimeout(8000)
-  const after = await sample(page)
-  expect(during.b).toBeLessThan(after.b - 3)
+  // Until the blue has come back by more than the noise, however long the frames take to render.
+  await expect.poll(async () => (await sample(page)).b, { timeout: 60_000, intervals: [500, 1000] }).toBeGreaterThan(during.b + 3)
   expect(await page.evaluate(() => window.ouaf!.engine.filters[0]!.params)).toEqual({ tint: 0 })
 })
 

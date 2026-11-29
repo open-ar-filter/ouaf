@@ -1,4 +1,4 @@
-import { expect, test, type Page } from './fixtures.ts'
+import { expect, renderedFrames, test, type Page } from './fixtures.ts'
 
 /**
  * Scripts (#26) on `/engine.html`, in the real sandbox (sandboxed iframe, CSP, Worker): host messages reach the
@@ -106,7 +106,7 @@ test('an endless loop is stopped by the watchdog; rendering never stops', async 
   expect(s.r > 20 && s.g < 3 && s.b < 3).toBe(true)
   // The script stays stopped: messages are ignored.
   await send(page, 'tint', '#00ff00')
-  await page.waitForTimeout(500)
+  await renderedFrames(page, 5)
   expect(await received(page, 'tinted')).toEqual([1])
 })
 

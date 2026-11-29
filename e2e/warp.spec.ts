@@ -1,4 +1,4 @@
-import { expect, test, type Page } from './fixtures.ts'
+import { expect, renderedFrames, test, type Page } from './fixtures.ts'
 
 /**
  * Warp layer (#22) on `/engine.html`: a swirl between the eyes of each face (`filters/fixtures/warp-eyes/`), one face
@@ -158,6 +158,6 @@ for (const mirror of [false, true]) {
 
 test('every warp kind loads and runs', async ({ page }) => {
   await open(page, 'source=pesquet-closeup&autostart&filter=/filters/fixtures/warp-kinds/')
-  await page.waitForTimeout(1000)
+  await renderedFrames(page, 10)
   expect(await page.evaluate(() => [window.ouaf!.errors, window.ouaf!.warnings])).toEqual([[], []])
 })

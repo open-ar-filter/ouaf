@@ -41,9 +41,11 @@ describe('Engine in Node: construction and plugins', () => {
     expect(() => createEngine({ canvas: new FakeCanvas() as unknown as HTMLCanvasElement, assetsBaseUrl: '/', builtins: false })).toThrow()
   })
 
-  it('checks maxFaces, and resolves assetsBaseUrl as a folder', () => {
+  it('checks maxFaces, takes the governor tuning, and resolves assetsBaseUrl as a folder', () => {
     expect(() => nodeEngine({ maxFaces: 0 })).toThrow(RangeError)
     expect(() => nodeEngine({ maxFaces: 17 })).toThrow(RangeError)
+    expect(() => nodeEngine({ maxFaces: 1.5 })).toThrow(/maxFaces must be an integer from 1 to 16, got 1.5/)
+    expect(() => nodeEngine({ adaptation: { floorHz: 10 } }).engine.dispose()).not.toThrow()
     expect(nodeEngine({ assetsBaseUrl: 'https://engine.test/files' }).engine.assetsBaseUrl).toBe('https://engine.test/files/')
   })
 
@@ -58,6 +60,11 @@ describe('Engine in Node: construction and plugins', () => {
     expect(() => engine.use(tracker)).toThrow(/installed when the engine is created/)
     const dup: OuafPlugin = { name: 'dup', version: '1.0.0', setup: (api) => api.registerLayerType({ type: 'test:pass', create: () => ({}) as never }) }
     expect(() => engine.use(dup)).toThrow(/already registered/)
+    // A third-party plugin prefixes what it adds to the vocabulary with its name.
+    const unprefixed: OuafPlugin = { name: 'acme', version: '1.0.0', vocabulary: { layers: [{ type: 'glow', schema: {} as never, stage: 'color', since: '1.0', anchored: false }] } }
+    expect(() => engine.use(unprefixed)).toThrow(/must prefix layer type "glow": "acme:glow"/)
+    // Refused plugins leave nothing installed.
+    expect([...engine.plugins.keys()]).toEqual(['test'])
   })
 })
 
@@ -89,6 +96,19 @@ describe('Engine in Node: the filter stack', () => {
     expect(a.removed).toBe(true)
     expect(engine.filters.map((f) => f.id)).toEqual(['b'])
     expect(layers.created[0]!.instance.disposed).toBe(true)
+  })
+
+  it('keeps the stack as it was when a filter fails to load or a param is refused', async () => {
+    const { engine } = nodeEngine()
+    const kept = await engine.addFilter(filter('kept', { params: { tint: { type: 'number', default: 0, min: 0, max: 1 } } }))
+    const code = (p: Promise<unknown>) => p.then(() => 'loaded', (e: unknown) => (e as OuafError).code)
+    expect(await code(engine.addFilter(filter('bad', { layers: [{ type: 'test:pass', anchor: 'nose' }] })))).toBe('invalid-manifest')
+    expect(await code(engine.addFilter(filter('mood', { requires: { plugins: ['mood@^1'] } })))).toBe('missing-plugin')
+    expect(await code(engine.addFilter(filter('future', { engine: '^2' })))).toBe('incompatible-engine')
+    expect(await code(engine.addFilter(filter('param', { params: { tint: { type: 'number', default: 0, min: 0, max: 1 } } }), { tint: 5 }))).toBe('invalid-param')
+    expect(() => kept.setParam('tint', 5)).toThrow(expect.objectContaining({ code: 'invalid-param' }))
+    expect(engine.filters.map((f) => f.id)).toEqual(['kept'])
+    expect(kept.params).toEqual({ tint: 0 })
   })
 
   it('swaps the whole stack at once, and keeps the old one when a filter fails to load', async () => {
@@ -517,6 +537,23 @@ describe('Engine in Node: listeners and reports', () => {
     await engine.addFilter(filter('b', { layers: [{ type: 'test:background' }] }))
     expect(warnings.map((w) => w.code)).toEqual(['background-conflict'])
     expect(error).toHaveBeenCalledWith('[ouaf] A warning listener threw:', expect.any(Error))
+  })
+
+  it('reports a throwing listener once as a "listener" warning, and goes on rendering', async () => {
+    const clock = { now: 10_000 }
+    vi.spyOn(performance, 'now').mockImplementation(() => clock.now)
+    const { engine, view, warnings } = nodeEngine()
+    await engine.addFilter(filter('a'))
+    const off = engine.on('stats', () => {
+      off()
+      throw new Error('stats listener')
+    })
+    for (let t = 10_000; t <= 13_000; t += 100) {
+      clock.now = t
+      await engine.pushFrame(frameImage(), t / 1000)
+    }
+    expect(warnings).toEqual([{ code: 'listener', message: 'An event listener threw: Error: stats listener' }])
+    expect(view.rendered).toHaveLength(31)
   })
 
   it('logs warnings and errors to the console without listeners', async () => {

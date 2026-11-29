@@ -1,4 +1,4 @@
-import { expect, test, type Page } from './fixtures.ts'
+import { expect, renderedFrames, test, type Page } from './fixtures.ts'
 
 /**
  * Public engine API (#11) on `/engine.html`: `engine.send` reaches every filter's script, `engine.on('filter:<name>')`
@@ -44,7 +44,8 @@ test('engine.send reaches every filter; engine.on("filter:<name>") says which on
   // handle.send targets one filter only.
   await page.evaluate(() => window.ouaf!.engine.filters[1]!.send('tint', '#00ff00'))
   await expect.poll(() => page.evaluate(() => window.engineEvents!.length), POLL).toBe(3)
-  await page.waitForTimeout(500)
+  // The other script answers no message: a few frames, and still one event.
+  await renderedFrames(page, 5)
   expect(await page.evaluate(() => window.engineEvents!.slice(2))).toEqual([{ key: b, same: true, data: 2 }])
 })
 
@@ -94,33 +95,6 @@ test('stats report the rendering and tracking rates', async ({ page }) => {
   expect(stats.height).toBeGreaterThan(0)
   expect(typeof stats.faces).toBe('number')
   expect(typeof stats.trackingHz).toBe('number')
-})
-
-test('a throwing listener becomes a warning; a throwing warning listener does not loop and rendering goes on', async ({ page }) => {
-  await open(page)
-  await page.evaluate(() => {
-    const { engine } = window.ouaf!
-    const warnings: string[] = []
-    ;(window as unknown as { listenerWarnings: string[] }).listenerWarnings = warnings
-    engine.on('warning', (w) => {
-      warnings.push(`${w.code}: ${w.message}`)
-      throw new Error('warning listener')
-    })
-    const off = engine.on('stats', () => {
-      off()
-      throw new Error('stats listener')
-    })
-  })
-  const warnings = () => page.evaluate(() => (window as unknown as { listenerWarnings: string[] }).listenerWarnings)
-  // The next `stats` (about once per second) throws: one warning for it.
-  await expect.poll(async () => (await warnings()).filter((m) => m.includes('stats listener')).length, POLL).toBe(1)
-  expect((await warnings()).find((m) => m.includes('stats listener'))).toMatch(/^listener: /)
-  // Before the fix, the warning listener's own error was reported as a warning to itself, thousands of times.
-  expect((await warnings()).filter((m) => m.includes('warning listener'))).toEqual([])
-  // Rendering goes on. `ouaf.frames` only grows with each `stats` event (about once per second): poll, no fixed wait.
-  const before = await page.evaluate(() => window.ouaf!.frames)
-  await expect.poll(() => page.evaluate(() => window.ouaf!.frames), POLL).toBeGreaterThan(before)
-  expect((await warnings()).filter((m) => m.includes('stats listener'))).toHaveLength(1)
 })
 
 test('dispose releases the sandboxes, the GPU context and the listeners, and is idempotent', async ({ page }) => {

@@ -62,6 +62,14 @@ counts, the dev server serves the same code. The report lists only the files the
 runs outside the test's page (the page of `ouaf preview`, the script host inside its sandbox). A spec imports `test`
 and `expect` from `./fixtures.ts`, not from `@playwright/test`, or its tests are not measured.
 
+Browser tests run on runners of any speed (#234). Wait for a state, not for a time: `expect.poll` on what the page
+exposes (`window.ouaf`: stats, warnings, events, tracking results), or `renderedFrames(page, n)` from
+`./fixtures.ts` to check that nothing happens over the next frames. A fixed wait is left only where time is the
+subject (a recording of 1 s, a transition, the governor's delays). A threshold on a measured speed belongs to a test
+about performance, with a margin taken from the values the CI logs print. The two files that judge rates measured in
+real time (`device-adaptation.spec.ts`, `litert-tracker.spec.ts`) retry once on CI; a pass on the retry is reported
+as flaky.
+
 That run fails when the modules left out of the unit measure
 ([`e2e/coverage/browser-only.ts`](e2e/coverage/browser-only.ts)) are, taken together, below **80 %** of lines,
 statements, functions or branches: a change to one of them comes with browser tests
