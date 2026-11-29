@@ -77,6 +77,14 @@ namespaces, is replaced (Playwright's seccomp profile, or `--security-opt seccom
 does on its disposable runners): both checked. The screenshots are the same with and without the sandbox (checked
 byte for byte).
 
+The playground's dev server (`npm run dev`) listens on every network interface, so that a phone on the same network
+can open it: any machine of that network can reach it too. It serves only what the playground needs: the files of
+`filters/` and the other served folders that are regular files reached without a symbolic link (a link in a cloned
+filter to a file elsewhere is not found), and under Vite's `/@fs/` only the playground, `packages/` and
+`node_modules/`, not the rest of the clone. Requests to `/__evil__/` (the malicious filters' sink) are kept within a
+bound (the last 1000, URLs cut at 2048 characters) ([#227](https://github.com/open-ar-filter/ouaf/issues/227)). Run it
+on a network you trust.
+
 Out of scope: a host that runs untrusted code itself, or loosens the sandbox (for example a CSP that blocks the
 sandbox altogether, which only stops scripts from running, see [`docs/privacy.md`](docs/privacy.md)); the browser's
 own vulnerabilities; side channels such as timing.
