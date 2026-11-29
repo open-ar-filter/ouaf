@@ -30,6 +30,10 @@ export { type TrackingThrottle, throttlePlugin } from './engine/throttle.ts'
 export { compileNumberBinding } from './bindings/compile.ts'
 export { lutTextureData } from './layers/color/cube.ts'
 
+// Engines in Node tests, on a fake compositor (#233)
+export { type EngineInternals } from './engine/engine.ts'
+export { type EngineView } from './engine/compositor.ts'
+
 // Browser tests (window.ouaf.core of the engine page)
 export { MAIN_THREAD_WEIGHT } from './engine/tracker-choice.ts'
 export { mediaPipeFaceTracker } from './engine/builtin.ts'

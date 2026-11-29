@@ -1,4 +1,5 @@
 import { expect, test, type Page } from './fixtures.ts'
+import { SANDBOX_HEADERS, SANDBOX_PROTOCOL, sandboxDocument } from '../packages/core/src/script/sandbox-document.ts'
 
 /**
  * The refusals of the code that only runs in a browser, through the public API on `/engine.html`: engine options and
@@ -173,7 +174,18 @@ test('an offline video opens from a URL, bytes, a buffer or a file, and says why
         offline: await attempt(() => OfflineVideoSource.open(clip, { fetch: () => Promise.reject(new TypeError('offline')) })),
       }
       source.dispose()
-      return out
+      // A browser that cannot decode the clip's codec, one whose check fails, and one without WebCodecs.
+      const check = VideoDecoder.isConfigSupported
+      VideoDecoder.isConfigSupported = async (config) => ({ supported: false, config })
+      const codec = await attempt(() => OfflineVideoSource.open(bytes))
+      VideoDecoder.isConfigSupported = () => Promise.reject(new TypeError('no'))
+      const checkFails = await attempt(() => OfflineVideoSource.open(bytes))
+      VideoDecoder.isConfigSupported = check
+      const decoder = Object.getOwnPropertyDescriptor(window, 'VideoDecoder')!
+      delete (window as { VideoDecoder?: unknown }).VideoDecoder
+      const noWebCodecs = await attempt(() => OfflineVideoSource.open(bytes))
+      Object.defineProperty(window, 'VideoDecoder', decoder)
+      return { ...out, codec, checkFails, noWebCodecs }
     },
     { attemptSource: ATTEMPT, clip: CLIP },
   )
@@ -189,6 +201,9 @@ test('an offline video opens from a URL, bytes, a buffer or a file, and says why
   expect(result.missing).toMatch(/^VideoFileError:.*HTTP 404/)
   expect(result.html).toMatch(/^VideoFileError:.*HTML page/)
   expect(result.offline).toMatch(/^VideoFileError:.*Cannot load .*offline/)
+  expect(result.codec).toMatch(/^VideoFileError:.*cannot decode the video codec of buffer \(avc1\./)
+  expect(result.checkFails).toMatch(/^VideoFileError:.*cannot decode the video codec/)
+  expect(result.noWebCodecs).toMatch(/^VideoFileError:.*no WebCodecs VideoDecoder/)
 })
 
 test('a script sandbox ignores messages that are not its own; one that cannot start stops its script only', async ({ page }) => {
@@ -267,4 +282,31 @@ test('a <video> element is a live source; a looping offline video starts again f
   )
   // The <video> is the host's: the engine leaves it playing when it stops being the source.
   expect(result).toEqual({ live: 'live', file: 'file', videoPlaying: true, frames: 93, restart: 0, ended: 0, errors: [] })
+})
+
+test('a hosted sandbox document of another version, one that cannot start the Worker, or one that never answers stops the script with an error', async ({ page }) => {
+  const serve = (path: string, body: string) =>
+    page.route(`**${path}`, (route) => route.fulfill({ status: 200, contentType: 'text/html', headers: { ...SANDBOX_HEADERS }, body }))
+  const doc = sandboxDocument()
+  await serve('/sandbox-old.html', doc.replace(`v: ${SANDBOX_PROTOCOL} }`, `v: ${SANDBOX_PROTOCOL + 99} }`))
+  await serve('/sandbox-broken.html', doc.replace('var w = new Worker(', "throw new Error('no Worker here'); var w = new Worker("))
+  await serve('/sandbox-silent.html', '<!doctype html><title>not a sandbox</title>')
+  await open(page)
+  const errors = await page.evaluate(async () => {
+    const { core } = window.ouaf!
+    const run = async (sandboxUrl: string) => {
+      const engine = new core.Engine({ canvas: document.createElement('canvas'), assetsBaseUrl: '/', sandboxUrl, adaptation: false })
+      const errors: string[] = []
+      engine.on('error', (e) => void errors.push(`${(e as { code?: string }).code}: ${e.message}`))
+      await engine.addFilter('/filters/fixtures/script-grade/')
+      // The engine gives up a sandbox that does not answer after 10 s.
+      for (let i = 0; i < 300 && errors.length === 0; i++) await new Promise((r) => setTimeout(r, 50))
+      engine.dispose()
+      return errors
+    }
+    return { old: await run('/sandbox-old.html'), broken: await run('/sandbox-broken.html'), silent: await run('/sandbox-silent.html') }
+  })
+  expect(errors.old).toEqual([expect.stringMatching(/^script: .*the sandbox document at \/sandbox-old\.html is of another version \(100, expected 1\)/)])
+  expect(errors.broken).toEqual([expect.stringMatching(/^script: .*the script sandbox did not start \(Error: no Worker here\)/)])
+  expect(errors.silent).toEqual([expect.stringMatching(/^script: .*no answer from \/sandbox-silent\.html: check that it serves sandboxDocument\(\)/)])
 })

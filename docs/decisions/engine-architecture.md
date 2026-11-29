@@ -93,6 +93,23 @@ camera frame (FrameScheduler, requestVideoFrameCallback)
 Tracking results are double-buffered (`TrackingHub`): an asynchronous tracker (worker) writes into the back buffer;
 layers read the latest completed result. The tracking rate (spec §16.1) is measured there.
 
+**Code layout** (#233): `engine.ts` holds the public API and the frame (`#draw`, `#fileFrame`), and hands the parts
+that hold together to modules that run in Node, each with its unit tests:
+
+| Module | What |
+|---|---|
+| `feeds.ts` | the source loops: a canvas, a still image, an offline video, an export (`FeedHost` is what they use of the engine) |
+| `face-events.ts` | face ids, smoothing and prediction, expression events, pair contacts (`FaceEvents`) |
+| `adaptation.ts` | the tracking needs of the stack, the device governor, the adaptive resolution (`Adaptation`) |
+| `gpu-guard.ts` | author shaders drawn per frame, the GPU watchdog, context loss (`GpuGuard`) |
+| `script-wiring.ts` | a filter's `ScriptHost` options and start |
+| `stats.ts` | the stats windows and the heavy-stack check |
+
+The compositor is the one part that needs WebGL: `new Engine(options, { compositor })` (`EngineInternals`, from
+`@ouaf/core/internal`) takes a fake, and `packages/core/test/engine-harness.ts` builds engines in Node with one (a fake
+canvas, fences, tracker and layer types); `engine-node.test.ts` runs the orchestration there. Hosts call
+`createEngine(options)`.
+
 ## Sources (#32, spec §12.1, §12.5)
 
 `engine.setSource(input)` takes, by regime:
@@ -319,7 +336,8 @@ filter is added to the stack, the engine starts a `ScriptHost` for it:
 
 ## Testing a layer type
 
-- Unit tests (Node): `loadFilter` with fake layer types (`packages/core/test/engine-filter.test.ts`).
+- Unit tests (Node): `loadFilter` with fake layer types (`packages/core/test/engine-filter.test.ts`), and a whole
+  engine on a fake compositor (`engine-harness.ts`, `engine-node.test.ts`) for what a layer does in the stack.
 - Browser: `/engine.html?source=<clip>&autostart&filter=/filters/<path>/` (repeatable `filter`; a `.ouaf` URL, the
   **Open .ouaf** picker or a file dropped on the page load packages), `window.ouaf` exposes
   the engine, `@ouaf/core`, stats, warnings and errors. Fixture filters live in `filters/fixtures/`; the playground's
