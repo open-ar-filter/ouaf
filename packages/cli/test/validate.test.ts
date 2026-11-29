@@ -1,8 +1,10 @@
-import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm, symlink, truncate, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { memorySource, openFolder, zipSource } from '../src/source.ts'
+import { PACKAGE_MAX_ARCHIVE_BYTES } from '@ouaf/spec'
+import { zipBombs } from '../../../filters/evil/zip-bombs.ts'
+import { memorySource, openFolder, zipSource, type PackageSource } from '../src/source.ts'
 import { BrowserSetupError } from '../src/browser.ts'
 import type { GlslCompiler } from '../src/glsl.ts'
 import { validatePackage, validatePath, type PackageIssue, type PackageReport } from '../src/validate.ts'
@@ -406,6 +408,62 @@ describe('package budget (spec §3)', () => {
     const many = Object.fromEntries(Array.from({ length: 1001 }, (_, i) => [`assets/${i}.json`, '{}']))
     const r2 = await run(memorySource({ 'manifest.json': JSON.stringify({ ...base, requires: {}, layers: [] }), ...many }))
     expect(codes(r2.errors)).toEqual(['too-many-entries@'])
+  })
+})
+
+describe('malicious packages: filters/evil/zip-bombs.ts (#225)', () => {
+  /** The source, adding up the declared sizes of the files read: what reading them may inflate, even when it fails. */
+  const counted = (source: PackageSource) => {
+    const read = { bytes: 0 }
+    return { read, source: { ...source, read: (path: string) => {
+      read.bytes += source.entries.find((e) => e.path === path)?.size ?? 0
+      return source.read(path)
+    } } }
+  }
+
+  it('reports each one with the reason the engine gives, without inflating beyond the declared sizes', async () => {
+    for (const [name, bomb] of Object.entries(zipBombs())) {
+      const { read, source } = counted(zipSource(bomb.bytes, `${name}.ouaf`))
+      const r = await validatePackage(source)
+      expect({ name, codes: r.errors.map((e) => e.code) }).toEqual({ name, codes: expect.arrayContaining([bomb.reason]) })
+      // The files read declare 1 kB at most (inflating stops there); a package over the limits is not read at all.
+      expect(read.bytes, name).toBeLessThan(10_000)
+    }
+  })
+
+  it('over the size limit, reads nothing: a manifest that declares 1.5 GB is not inflated', async () => {
+    const bomb = zipBombs()['manifest-declared-too-large']!.bytes
+    // The same archive, declaring 1.5 GB instead of 60 MB (both fields: local header and central directory).
+    const huge = new Uint8Array(bomb)
+    const view = new DataView(huge.buffer)
+    view.setUint32(22, 1_500_000_000, true)
+    const central = huge.length - 22 - (46 + 'manifest.json'.length)
+    view.setUint32(central + 24, 1_500_000_000, true)
+    const { read, source } = counted(zipSource(huge, 'huge.ouaf'))
+    const r = await validatePackage(source)
+    expect(codes(r.errors)).toEqual(['package-too-large@'])
+    expect(r.errors[0]!.message).toContain('1500.0 MB unpacked')
+    expect(read.bytes).toBe(0)
+    // Layout issues need no content: still reported.
+    const layout = await validatePackage(zipSource(zip({ 'manifest.json': '{}', 'assets/a.bin': new Uint8Array(51_000_000), 'notes.txt': 'x' }), 'l.ouaf'))
+    expect(codes(layout.errors)).toEqual(['package-too-large@'])
+    expect(codes(layout.warnings)).toEqual(['outside-layout@notes.txt'])
+  })
+
+  it('an archive larger than any package within the limits is not read at all', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'ouaf-cli-'))
+    try {
+      // Sparse: the file is large on disk only in its declared length.
+      const file = join(dir, 'big.ouaf')
+      await writeFile(file, '')
+      await truncate(file, PACKAGE_MAX_ARCHIVE_BYTES + 1)
+      const r = await validatePath(file)
+      expect(codes(r.errors)).toEqual(['package-too-large@'])
+      expect(r.errors[0]!.message).toMatch(/^The archive is 51\.1 MB/)
+      expect(r.stats).toEqual({ files: 0, bytes: 0, archiveBytes: PACKAGE_MAX_ARCHIVE_BYTES + 1 })
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 })
 

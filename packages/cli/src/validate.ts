@@ -738,6 +738,9 @@ export async function validatePackage(source: PackageSource, options: ValidateOp
 
   checkLayout(ctx)
   checkBudget(ctx)
+  // Over the limits, the declared sizes cannot be trusted to bound what reading takes (a zip bomb, #225): as the engine,
+  // read nothing. The layout issues above needed no file content.
+  if (ctx.errors.some((e) => e.code === 'package-too-large')) return report()
 
   // Manifest (spec §4, §18).
   if (!ctx.files.has('manifest.json')) {
