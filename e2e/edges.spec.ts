@@ -2,9 +2,9 @@ import { expect, test, type Page } from './fixtures.ts'
 import { SANDBOX_HEADERS, SANDBOX_PROTOCOL, sandboxDocument } from '../packages/core/src/script/sandbox-document.ts'
 
 /**
- * The refusals of the code that only runs in a browser, through the public API on `/engine.html`: engine options and
- * plugins, sources that cannot be read, video files that cannot be opened. Each one is an explicit error, and the
- * engine keeps running after it.
+ * The refusals of the code that only runs in a browser, through the public API on `/engine.html`: the compositor's
+ * size options, sources that cannot be read, video files that cannot be opened, script sandboxes that cannot start.
+ * Each one is an explicit error, and the engine keeps running after it.
  */
 
 const PROBE = '/filters/fixtures/probe/'
@@ -26,7 +26,8 @@ const ATTEMPT = `async (fn) => {
 }`
 type Attempt = (fn: () => unknown) => Promise<string>
 
-test('engine options and plugins are checked when they are given', async ({ page }) => {
+test('the compositor checks its size options; a bare engine renders a pushed frame', async ({ page }) => {
+  // The engine's own checks (maxFaces, plugins, their vocabulary) run in Node: packages/core/test/engine-node.test.ts.
   await open(page)
   const result = await page.evaluate(async (attemptSource) => {
     const attempt = (0, eval)(`(${attemptSource})`) as Attempt
@@ -37,53 +38,17 @@ test('engine options and plugins are checked when they are given', async ({ page
     const frame = new OffscreenCanvas(32, 32)
     frame.getContext('2d')!.fillRect(0, 0, 32, 32)
     await bare.pushFrame(frame, 0)
-    const size = [bare.canvas.width, bare.canvas.height]
-    const plugin = { name: 'edge-case', version: '1.0.0' }
-    bare.use(plugin)
     const out = {
-      baseUrl: bare.assetsBaseUrl,
-      size,
-      maxFacesZero: await attempt(() => make({ maxFaces: 0 })),
-      maxFacesMany: await attempt(() => make({ maxFaces: 17 })),
-      maxFacesHalf: await attempt(() => make({ maxFaces: 1.5 })),
+      size: [bare.canvas.width, bare.canvas.height],
       scale: await attempt(() => make({ scale: 0 })),
       widthOnly: await attempt(() => make({ width: 64 })),
-      pluginName: await attempt(() => bare.use({ name: 'Not A Name', version: '1.0.0' })),
-      pluginTwice: await attempt(() => bare.use(plugin)),
-      // A third-party plugin prefixes what it adds to the vocabulary with its name.
-      pluginVocabulary: await attempt(() => bare.use({ name: 'edge-vocabulary', version: '1.0.0', vocabulary: { layers: [{ type: 'unprefixed' } as never] } })),
-      layerTwice: await attempt(() =>
-        bare.use({
-          name: 'edge-twice',
-          version: '1.0.0',
-          vocabulary: { layers: [{ type: 'edge-twice:thing' } as never] },
-          setup: (api) => {
-            api.registerLayerType({ type: 'edge-twice:thing' } as never)
-            api.registerLayerType({ type: 'edge-twice:thing' } as never)
-          },
-        }),
-      ),
-      undeclaredLayer: await attempt(() => bare.use({ name: 'edge-layer', version: '1.0.0', setup: (api) => api.registerLayerType({ type: 'edge:none' } as never) })),
-      lateTracker: await attempt(() => bare.use({ name: 'edge-tracker', version: '1.0.0', setup: (api) => api.registerTracker({} as never) })),
-      tuned: await attempt(() => make({ adaptation: { floorHz: 10 }, plugins: [plugin] }).dispose()),
     }
     bare.dispose()
     return out
   }, ATTEMPT)
-  expect(result.baseUrl).toMatch(/\/builtins\/$/)
   expect(result.size).toEqual([64, 48])
-  expect(result.maxFacesZero).toMatch(/^RangeError:.*maxFaces/)
-  expect(result.maxFacesMany).toMatch(/^RangeError:.*maxFaces/)
-  expect(result.maxFacesHalf).toMatch(/^RangeError:.*maxFaces/)
   expect(result.scale).toMatch(/^RangeError:.*scale must be positive/)
   expect(result.widthOnly).toMatch(/^RangeError:.*both width and height/)
-  expect(result.pluginName).toMatch(/^OuafError:plugin-conflict:Invalid plugin name/)
-  expect(result.pluginTwice).toMatch(/^OuafError:plugin-conflict:.*already installed/)
-  expect(result.pluginVocabulary).toMatch(/^OuafError:plugin-conflict:.*must prefix/)
-  expect(result.layerTwice).toMatch(/^OuafError:plugin-conflict:.*already registered/)
-  expect(result.undeclaredLayer).toMatch(/^OuafError:plugin-conflict:.*without declaring it/)
-  expect(result.lateTracker).toMatch(/^OuafError:plugin-conflict:.*when the engine is created/)
-  expect(result.tuned).toBe('ok')
 })
 
 test('sources that cannot be read are refused, and the engine goes on with the next one', async ({ page }) => {
