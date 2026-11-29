@@ -58,6 +58,23 @@ filter folder or of one of its parents: an import that resolves elsewhere (`../`
 that points outside, a package linked to another folder) is an error, and nothing is read from it
 ([#224](https://github.com/open-ar-filter/ouaf/issues/224)).
 
+`ouaf preview` renders the filter, its scripts, shaders and media, in headless Chromium, and `ouaf validate`
+compiles its shaders there: the filter's content, untrusted too. Chromium runs in its own sandbox, the OS layer under
+the engine's ([#226](https://github.com/open-ar-filter/ouaf/issues/226)), as set by `OUAF_CHROMIUM_SANDBOX`:
+
+| | |
+|---|---|
+| `auto` (default) | In the sandbox. Where it cannot start, Chromium runs without it and the tool prints a warning on stderr. |
+| `require` | In the sandbox, or not at all: `ouaf preview` fails (a setup error, exit 2), `ouaf validate` skips the GLSL compilation and says so in its report. For CI jobs and galleries that check untrusted filters. |
+| `off` | Without the sandbox, and without trying it. |
+
+The sandbox starts on macOS and Windows. On Linux it needs unprivileged user namespaces, which Ubuntu 23.10 and later
+restrict for applications without an AppArmor profile (`kernel.apparmor_restrict_unprivileged_userns`); Playwright's
+headless Chromium has none, and no setuid helper either. There, allow user namespaces (the sysctl set to 0, or an
+AppArmor profile for Playwright's Chromium), or run the tools in a container where they work: in Playwright's image
+under rootless Podman, the sandbox starts (checked), and Docker may need Playwright's seccomp profile. The screenshots
+are the same with and without the sandbox (checked byte for byte).
+
 Out of scope: a host that runs untrusted code itself, or loosens the sandbox (for example a CSP that blocks the
 sandbox altogether, which only stops scripts from running, see [`docs/privacy.md`](docs/privacy.md)); the browser's
 own vulnerabilities; side channels such as timing.

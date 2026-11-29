@@ -88,7 +88,9 @@ one machine, they do not predict a phone's frame rate.
 
 Needs Playwright and its Chromium (npm install --save-dev playwright && npx playwright install chromium) and the face
 model. Nothing is served on a port and the browser never reaches the network: every request is answered from the
-local files, anything else is blocked.
+local files, anything else is blocked. Chromium runs in its sandbox; where the sandbox cannot start (Linux without
+unprivileged user namespaces, some containers), it runs without it and a warning is printed. OUAF_CHROMIUM_SANDBOX=
+require fails instead (exit 2), off does not try it (SECURITY.md, "The tools").
 
 Exit codes:
   0  rendered (warnings allowed without --strict)

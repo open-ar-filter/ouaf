@@ -261,7 +261,7 @@ describe('previewFilters: setup', () => {
 
   it('launches headless Chromium with software WebGL', async () => {
     await previewFilters(options())
-    expect(fake.launches).toEqual([{ headless: true, args: CHROMIUM_ARGS }])
+    expect(fake.launches).toEqual([{ headless: true, args: CHROMIUM_ARGS, chromiumSandbox: true }])
     expect(CHROMIUM_ARGS).toContain('--use-angle=swiftshader')
   })
 
