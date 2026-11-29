@@ -19,7 +19,9 @@ Checks a filter package (or its unzipped folder) against the Ouaf v1 spec:
   - shaders (spec §11): no #version, no main(), defines vec4 effect(vec2 uv), uniform types; then each
     shader layer's program, wrapped as the engine does, is compiled and linked with WebGL2 in headless
     Chromium (Playwright, as for ouaf preview), with OUAF_MAX_FACES = 1 (the engine's default) and 16. Without
-    Playwright's Chromium, or with --no-glsl, compilation is reported as a skipped check.
+    Playwright's Chromium, or with --no-glsl, compilation is reported as a skipped check. Chromium runs in its
+    sandbox; where it cannot start, without it and with a warning (OUAF_CHROMIUM_SANDBOX=require: compilation is
+    skipped instead; off: not tried; SECURITY.md, "The tools").
   - package size: ≤ 5 MB recommended (warning), above 50 MB an engine may refuse it (error)
 
 Each problem names a file (with line and column when known), the JSON pointer of the manifest element

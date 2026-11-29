@@ -92,9 +92,15 @@ jobs:
     # Playwright's image holds the three browsers and their system packages: nothing to download or install with apt,
     # which took from 15 seconds to 8 minutes a job. `--user 1001` is the runner's user (files of the workspace,
     # Firefox refuses to run as root), `--ipc=host` what Chromium needs for its shared memory.
+    # `--security-opt seccomp=unconfined`: Docker's default seccomp profile blocks the user namespaces of Chromium's
+    # sandbox, which `ouaf preview` and `ouaf validate` require here (#226).
     container:
       image: mcr.microsoft.com/playwright:v1.65.1-noble
-      options: --user 1001 --ipc=host
+      options: --user 1001 --ipc=host --security-opt seccomp=unconfined
+    # `ouaf preview` (preview.spec.ts) and the GLSL compilation of `ouaf validate` (validate-glsl.spec.ts) run Chromium
+    # in its sandbox or fail (#226, SECURITY.md "The tools").
+    env:
+      OUAF_CHROMIUM_SANDBOX: require
     # The tests run one at a time and mostly wait on real-time clip playback: four machines divide the wall time by
     # about four, while each test still has a machine to itself (timing-sensitive tests are not slowed down).
     # The groups are made by hand from the durations of the spec files on CI, 4 to 5 minutes each: Playwright's `--shard`
