@@ -71,9 +71,11 @@ the engine's ([#226](https://github.com/open-ar-filter/ouaf/issues/226)), as set
 The sandbox starts on macOS and Windows. On Linux it needs unprivileged user namespaces, which Ubuntu 23.10 and later
 restrict for applications without an AppArmor profile (`kernel.apparmor_restrict_unprivileged_userns`); Playwright's
 headless Chromium has none, and no setuid helper either. There, allow user namespaces (the sysctl set to 0, or an
-AppArmor profile for Playwright's Chromium), or run the tools in a container where they work: in Playwright's image
-under rootless Podman, the sandbox starts (checked), and Docker may need Playwright's seccomp profile. The screenshots
-are the same with and without the sandbox (checked byte for byte).
+AppArmor profile for Playwright's Chromium), or run the tools in a container where they work. In Playwright's image,
+the sandbox starts under rootless Podman, and under Docker once its default seccomp profile, which blocks user
+namespaces, is replaced (Playwright's seccomp profile, or `--security-opt seccomp=unconfined` as this repository's CI
+does on its disposable runners): both checked. The screenshots are the same with and without the sandbox (checked
+byte for byte).
 
 Out of scope: a host that runs untrusted code itself, or loosens the sandbox (for example a CSP that blocks the
 sandbox altogether, which only stops scripts from running, see [`docs/privacy.md`](docs/privacy.md)); the browser's

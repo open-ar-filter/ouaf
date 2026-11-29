@@ -58,7 +58,7 @@ const SANDBOX_FAILED = /sandboxing failed|no usable sandbox/i
 export const SANDBOX_HINT = 'On Linux, Chromium\'s sandbox needs unprivileged user namespaces: Ubuntu 23.10 and later ' +
   'restrict them (sysctl kernel.apparmor_restrict_unprivileged_userns=0, or an AppArmor profile that allows them for ' +
   'Playwright\'s Chromium), and Docker\'s default seccomp profile blocks them (run the container with Playwright\'s ' +
-  'seccomp profile). See SECURITY.md, "The tools".'
+  'seccomp profile, or --security-opt seccomp=unconfined). See SECURITY.md, "The tools".'
 
 let warned = false
 
