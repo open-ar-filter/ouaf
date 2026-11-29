@@ -846,6 +846,11 @@ spec and the schema. An agent writing a filter follows this loop:
    filter on every save (section 1).
 4. **Report** what the filter does, the commands run and their result, and anything section 14 made impossible.
 
+`ouaf pack` and `ouaf preview` run a folder's `filter.ts` once on the machine, to read its export (in a Node process
+without permissions: no files, no processes, no environment, see [`SECURITY.md`](SECURITY.md#the-tools-a-filters-source-runs-on-your-machine)).
+`ouaf validate` runs nothing. To check a filter someone else wrote, run `ouaf validate` on its `.ouaf`, and run pack
+or preview on its source only in a container or VM without secrets.
+
 Rules for agents: do not invent properties, anchors, events or data paths (the validator rejects them); do not use
 features of section 14; never fetch remote assets or use images of real people; prefer emoji, inline SVG,
 `builtin:` resources and generated shapes over binary files you cannot produce; declare `requires.face` only when

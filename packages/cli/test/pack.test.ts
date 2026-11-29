@@ -1,14 +1,16 @@
+import { execFile } from 'node:child_process'
 import { cp, mkdir, mkdtemp, readFile, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { promisify } from 'node:util'
 import { afterEach, describe, expect, it } from 'vitest'
 import { packageSource } from '../../core/src/engine/package.ts'
 import { scriptRuntime, type WireDone } from '../../core/src/script/runtime.ts'
 import { ask, fakeScope, frame, init } from '../../core/test/script-helpers.ts'
 import { run } from '../src/cli.ts'
 import { EXIT } from '../src/command.ts'
-import { packFolder, PackSourceError } from '../src/pack.ts'
+import { packFolder, PackSourceError, RUN_NODE_FLAGS } from '../src/pack.ts'
 import { zipSource } from '../src/source.ts'
 import { validatePackage } from '../src/validate.ts'
 import { readZipEntries, readZipEntry, writeZip } from '../src/zip.ts'
@@ -16,6 +18,7 @@ import { readZipEntries, readZipEntry, writeZip } from '../src/zip.ts'
 const fixtures = join(import.meta.dirname, 'fixtures')
 const authoring = join(fixtures, 'authoring')
 const dec = new TextDecoder()
+const execFileP = promisify(execFile)
 
 const temps: string[] = []
 async function temp(): Promise<string> {
@@ -225,6 +228,54 @@ describe('ouaf pack: filter.ts → .ouaf', () => {
     const logs = await packFolder(await folder({ 'filter.js': `console.log('hello')\n${filterJs()}` }))
     expect(logs.report.warnings.map((w) => w.code)).toContain('console')
   }, 10_000)
+})
+
+describe('ouaf pack: the run of filter.js is isolated (#223)', () => {
+  const errorOf = async (source: string) => (await packFolder(await folder({ 'filter.js': source }))).report.errors[0]
+
+  it('the vm escape through a host function fails: no code generation from strings in the process', async () => {
+    const e = await errorOf(`const p = console.log.constructor('return process')()\n${filterJs(`layers: [], cwd: p.cwd()`)}`)
+    expect(e).toMatchObject({ code: 'run-error' })
+    expect(e!.message).toMatch(/Code generation from strings disallowed/)
+  })
+
+  it('the process may not read files, start processes or workers, and has no environment', async () => {
+    // The flags of the run's process, with an inline script in place of pack-run.ts (which only reads stdin).
+    const flags = RUN_NODE_FLAGS.filter((f) => !f.startsWith('--allow-fs-read'))
+    const probe = `
+      const out = {}
+      const attempt = async (name, f) => { try { await f(); out[name] = 'allowed' } catch (e) { out[name] = e.code ?? e.cause?.code ?? String(e) } }
+      await attempt('fs', () => process.getBuiltinModule('node:fs').readFileSync(${JSON.stringify(join(authoring, 'filter.ts'))}))
+      await attempt('child', () => process.getBuiltinModule('node:child_process').execFileSync('node', ['-v']))
+      await attempt('worker', () => new (process.getBuiltinModule('node:worker_threads').Worker)('1', { eval: true }))
+      if (process.allowedNodeEnvironmentFlags.has('--allow-net')) await attempt('net', () => new Promise((ok, ko) => {
+        const s = process.getBuiltinModule('node:net').connect(80, '127.0.0.1', () => { s.destroy(); ok() })
+        s.on('error', ko)
+      }))
+      out.env = Object.keys(process.env)
+      console.log(JSON.stringify(out))`
+    const { stdout } = await execFileP(process.execPath, [...flags, '--input-type=module', '-e', probe], { env: {} })
+    const out = JSON.parse(stdout) as Record<string, unknown>
+    expect(out).toMatchObject({ fs: 'ERR_ACCESS_DENIED', child: 'ERR_ACCESS_DENIED', worker: 'ERR_ACCESS_DENIED', env: [] })
+    // Node 25 and later also withdraw the network (--allow-net); Node 24 has no such permission.
+    if ('net' in out) expect(out.net).toBe('ERR_ACCESS_DENIED')
+  })
+
+  it('a loop in a promise is stopped by the time limit (the run awaited its microtasks)', async () => {
+    const e = await errorOf(`Promise.resolve().then(() => { for (;;) {} })\n${filterJs()}`)
+    expect(e!.message).toMatch(/did not finish within \d+ ms/)
+  }, 15_000)
+
+  it('code that runs after the time limit (a Proxy trap read when splitting the export) is killed with its process', async () => {
+    const e = await errorOf(`export default new Proxy({}, { getPrototypeOf() { for (;;) {} } })\n`)
+    expect(e!.message).toMatch(/did not finish within \d+ ms/)
+  }, 20_000)
+
+  it('a filter that allocates without bound runs out of the process heap, not the packer', async () => {
+    const e = await errorOf(`const a = []\nfor (;;) a.push(new Array(1e6).fill(1.5))\n${filterJs()}`)
+    expect(e).toMatchObject({ code: 'run-error' })
+    expect(e!.message).toMatch(/ran out of memory|did not finish/)
+  }, 20_000)
 
   it('throws PackSourceError when there is nothing to pack', async () => {
     await expect(packFolder(join(fixtures, 'nope'))).rejects.toBeInstanceOf(PackSourceError)

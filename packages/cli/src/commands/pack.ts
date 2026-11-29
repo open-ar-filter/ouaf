@@ -15,7 +15,8 @@ Builds a .ouaf package (spec §3) from a filter folder:
 
   1. bundles filter.ts / filter.js with its imports into script.js, a self-contained ES module (Rolldown, as Vite;
      TypeScript is transpiled, "@ouaf/spec" is reduced to defineFilter, the identity function)
-  2. runs it once, without Node or browser APIs (time limit ${RUN_TIMEOUT_MS} ms), and reads its default export
+  2. runs it once, in a Node process without permissions and without Node or browser APIs (time limit
+     ${RUN_TIMEOUT_MS} ms), and reads its default export
   3. writes manifest.json from the data, with "ouaf" and the "script" section filled in from the functions
      (write script: { uses: [...] } in filter.js to choose the data the script receives, spec §12.4)
   4. zips manifest.json, script.js and assets/, then validates the archive as ouaf validate does
@@ -25,8 +26,9 @@ Other files of the folder (README, package.json…) and hidden files are left ou
 The same folder gives the same archive, byte for byte: files sorted, fixed timestamps and permissions.
 Nothing is written when the package has errors.
 
-filter.js runs on your machine, as a build script does: node:vm keeps it away from Node APIs but is not a
-security boundary, so pack only filters you trust.
+filter.js is code of the filter's author and runs on your machine. Its process may not read files, start
+processes or (Node 25 and later) use the network, and gets no environment variables; this lowers the risk, it is
+not a guarantee (SECURITY.md, "The tools"). Pack filters of unknown authors in a container or VM without secrets.
 
 Options:
   -o, --output <file.ouaf>  Output file (default: <folder>.ouaf next to the folder); replaced if it exists
