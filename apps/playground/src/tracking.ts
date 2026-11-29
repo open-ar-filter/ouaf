@@ -1,4 +1,5 @@
-import { blendshapeIndex, createFaceTracker, type Delegate, type FaceFrame, type FaceTracker } from '@ouaf/core'
+import { blendshapeIndex, type Delegate, type FaceFrame } from '@ouaf/core'
+import { createFaceTracker, type FaceTracker } from '@ouaf/core/internal'
 
 /** Self-hosted assets, served by the `ouaf-self-hosted-assets` plugin (vite.config.ts). */
 const WASM_BASE_URL = 'mediapipe/wasm/'

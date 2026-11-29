@@ -274,6 +274,7 @@ async function openMediaPipe(delegate: Delegate, config: TrackerConfig, env: Tra
   return new MediaPipeFrameTracker(tracker, config, env, { name: delegate, source: 'only' })
 }
 
+/** Options of `createDefaultFaceTracker`. */
 export interface DefaultFaceTrackerOptions {
   /** Options of the LiteRT.js tracker (crops, frame transfer), e.g. to test its fallbacks. */
   liteRt?: LiteRtTrackerOptions

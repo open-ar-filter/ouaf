@@ -1,6 +1,6 @@
 # Performance session export format (`ouaf-perf-session`, version 1)
 
-Recordings made with the playground performance panel (or with `SessionRecorder` from `@ouaf/core`) are
+Recordings made with the playground performance panel (or with `SessionRecorder` from `@ouaf/core/perf`) are
 exported as one JSON document. The TypeScript type `PerfSession` in
 [`packages/core/src/perf-session.ts`](../../packages/core/src/perf-session.ts) is the reference; this page
 summarizes it for people analysing the files.

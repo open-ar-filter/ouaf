@@ -12,7 +12,7 @@
  * MediaPipe 1.2.3's wasm contains WebGPU code paths (e.g. `preinitializedWebGPUDevice`), but the tasks API exposes
  * no way to run a task on a given GPUDevice: a shared device is not possible yet.
  */
-import { computeVideoToClip, createVideoToClip } from '@ouaf/core'
+import { computeVideoToClip, createVideoToClip } from '@ouaf/core/internal'
 import { createFaceTask, createSegmenter, type FaceTask, type MPMask, type Segmenter } from './mediapipe.ts'
 import { compareOrientation, meanOf, type FrameTimings, type MaskPipeline, type SpikeOptions } from './pipeline.ts'
 import type { Probe } from './probe.ts'

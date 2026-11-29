@@ -15,6 +15,7 @@ import type { ParamTypeName } from './params.ts'
 /** What a content property shows: an image (sticker), a 3D model, a font, a color LUT. */
 export type ContentKind = 'image' | 'model' | 'font' | 'lut'
 
+/** What a content property (spec §8.1) may show, and how messages name it. */
 export interface ContentKindDef {
   /** Asset kinds of the filter's own assets the property shows (spec §10.2). */
   readonly kinds: readonly TAssetKind[]
@@ -24,6 +25,7 @@ export interface ContentKindDef {
   readonly assets: string
 }
 
+/** The content kinds of v1 (`image`, `model`, `font`, `lut`) and what each accepts. */
 export const CONTENT_KINDS: Readonly<Record<ContentKind, ContentKindDef>> = {
   image: { kinds: ['image', 'spritesheet', 'video'], label: 'an image', assets: 'an image, spritesheet or video asset' },
   model: { kinds: ['model'], label: 'a glTF model', assets: 'a model asset' },

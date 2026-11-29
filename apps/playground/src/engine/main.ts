@@ -5,25 +5,15 @@
  * browser tests (`window.ouaf`).
  */
 import {
-  BACKEND_STORE_PREFIX,
-  CameraSource,
-  OfflineVideoSource,
-  VideoFileSource,
-  createDefaultFaceTracker,
-  createEngine,
-  memorySource,
-  throttlePlugin,
-  type Engine,
-  type EngineStats,
-  type FilterHandle,
-  type LiteRtTrackerOptions,
-  type OuafPlugin,
-  type PerformanceEvent,
-  type TrackingThrottle,
-  type VideoExport,
-  type VideoSource,
+  BACKEND_STORE_PREFIX, throttlePlugin, type LiteRtTrackerOptions, type TrackingThrottle
+} from '@ouaf/core/internal'
+import {
+  CameraSource, OfflineVideoSource, VideoFileSource, createDefaultFaceTracker, createEngine, memorySource,
+  type Engine, type EngineStats, type FilterHandle, type OuafPlugin, type PerformanceEvent, type VideoExport,
+  type VideoSource
 } from '@ouaf/core'
-import * as core from '@ouaf/core'
+import * as publicApi from '@ouaf/core'
+import * as internal from '@ouaf/core/internal'
 import { createAddMenu } from './add-menu.ts'
 import { renderDemos } from './demos.ts'
 import { createPerfPanel } from './perf-panel.ts'
@@ -33,10 +23,10 @@ import { playgroundPlugin } from './test-plugin.ts'
 
 declare global {
   interface Window {
-    /** Test hook: the engine, the `@ouaf/core` module and what the engine reported. */
+    /** Test hook: the engine, the `@ouaf/core` and `@ouaf/core/internal` modules and what the engine reported. */
     ouaf?: {
       engine: Engine
-      core: typeof core
+      core: typeof publicApi & typeof internal
       memorySource: typeof memorySource
       stats: EngineStats | undefined
       frames: number
@@ -167,7 +157,7 @@ const engine = createEngine({
 perf.attach(engine)
 const hook = {
   engine,
-  core,
+  core: { ...publicApi, ...internal },
   memorySource,
   stats: undefined as EngineStats | undefined,
   frames: 0,

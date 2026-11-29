@@ -3,6 +3,7 @@
  * decoding). No image library: each reader parses the few bytes it needs and returns undefined on anything odd.
  */
 
+/** A media format `sniff` recognizes from a file's first bytes. */
 export type Format =
   | 'png' | 'jpeg' | 'webp' | 'avif' | 'svg' | 'ktx2' | 'gif' | 'heic'
   | 'mp4' | 'webm'
@@ -16,6 +17,7 @@ export const IMAGE_MAX_SIDE = 4096
 /** §10.4: videos ≤ 1080p (long side × short side, either orientation). */
 export const VIDEO_MAX = { long: 1920, short: 1080 } as const
 
+/** What `sniff` reads from a media file: its format, size and the details checked by the limits (spec §10.4). */
 export interface MediaInfo {
   format: Format
   width?: number

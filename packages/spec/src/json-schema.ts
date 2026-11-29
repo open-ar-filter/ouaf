@@ -14,7 +14,9 @@ import * as manifest from './manifest.ts'
 import * as params from './params.ts'
 import type { SpecRegistry } from './registry.ts'
 
+/** A JSON value. */
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
+/** A JSON object. */
 export type JsonObject = { [key: string]: Json }
 
 const isObject = (v: unknown): v is JsonObject => typeof v === 'object' && v !== null && !Array.isArray(v)

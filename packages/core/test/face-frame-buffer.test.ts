@@ -1,16 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { BLENDSHAPES_STRIDE, LANDMARKS_STRIDE, MATRIX_STRIDE, createFaceFrame } from '../src/face.ts'
 import {
-  BLENDSHAPES_STRIDE,
-  FACE_FRAME_HEADER_BYTES,
-  FACE_FRAME_HEADER_FLOATS,
-  LANDMARKS_STRIDE,
-  MATRIX_STRIDE,
-  copyFaceFrame,
-  createFaceFrame,
-  faceFrameByteLength,
-  faceFrameCapacity,
-  faceFrameView,
-} from '../src/index.ts'
+  FACE_FRAME_HEADER_BYTES, FACE_FRAME_HEADER_FLOATS, copyFaceFrame, faceFrameByteLength, faceFrameCapacity,
+  faceFrameView
+} from '../src/face-frame-buffer.ts'
 
 const PER_FACE = (LANDMARKS_STRIDE + BLENDSHAPES_STRIDE + MATRIX_STRIDE) * 4
 

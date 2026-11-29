@@ -22,6 +22,7 @@ export interface FrameSample {
   extra?: Record<string, number>
 }
 
+/** A zeroed `FrameSample`, reused frame after frame. */
 export function createFrameSample(): FrameSample {
   return { now: 0, mediaTime: 0, trackingMs: 0, renderMs: 0, faces: 0 }
 }

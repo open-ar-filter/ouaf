@@ -30,7 +30,7 @@ software (headless browsers in CI: SwiftShader) gives meaningless absolute numbe
 | `format`, `version` | `"ouaf-bench"`, `1`. `version` is bumped on any breaking change. |
 | `startedAt`, `durationMs` | Wall-clock start (ISO 8601, UTC) and length of the run. |
 | `app` | `{ name: "ouaf-bench-page", core, commit }`: the `@ouaf/core` version and the commit the page was served from (`+` when the working tree had changes). |
-| `device` | Best-effort device description (`collectDeviceInfo` of `@ouaf/core`, the same as in `ouaf-perf-session`, see [session-format.md](session-format.md)), or `null`. |
+| `device` | Best-effort device description (`collectDeviceInfo` of `@ouaf/core/perf`, the same as in `ouaf-perf-session`, see [session-format.md](session-format.md)), or `null`. |
 | `settings` | `warmup`, `frames` (per case) and `backend` (the `?backend=` forced, or `null`). |
 | `results` | One entry per case, in the order run. |
 

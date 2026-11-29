@@ -22,6 +22,7 @@ export interface DeviceInfo {
   timerResolutionMs?: number
 }
 
+/** User-Agent Client Hints, where the browser has them (`DeviceInfo.userAgentData`). */
 export interface UserAgentDataInfo {
   brands?: { brand: string; version: string }[]
   mobile?: boolean
@@ -33,6 +34,7 @@ export interface UserAgentDataInfo {
   fullVersionList?: { brand: string; version: string }[]
 }
 
+/** The screen (`DeviceInfo.screen`). */
 export interface ScreenInfo {
   /** CSS pixels. */
   width?: number
@@ -42,6 +44,7 @@ export interface ScreenInfo {
   orientation?: string
 }
 
+/** The GPU as WebGL reports it (`DeviceInfo.gpu`). */
 export interface GpuInfo {
   /** WebGL context used for the query. */
   api?: 'webgl2' | 'webgl'

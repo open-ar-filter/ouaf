@@ -1,4 +1,5 @@
-import { BLENDSHAPES_STRIDE, LANDMARKS_STRIDE, MATRIX_STRIDE, liveAnchorPosition, type FaceFrame, type LandmarkAnchor } from '@ouaf/core'
+import { BLENDSHAPES_STRIDE, LANDMARKS_STRIDE, MATRIX_STRIDE, type FaceFrame } from '@ouaf/core'
+import { liveAnchorPosition, type LandmarkAnchor } from '@ouaf/core/internal'
 
 /**
  * Hooks for the browser tests (`?test`): counts what the pipeline produced and exposes it on `window.ouafTest`.

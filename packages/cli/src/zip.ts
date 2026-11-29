@@ -33,6 +33,7 @@ export function readZipEntry(zip: Uint8Array, entry: ZipEntry): Uint8Array {
   return data
 }
 
+/** A file to write into a zip archive (`writeZip`). */
 export interface ZipInput {
   /** Path inside the archive, "/"-separated, without a leading "/". */
   path: string

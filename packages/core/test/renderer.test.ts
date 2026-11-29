@@ -1,6 +1,7 @@
 import type { BufferAttribute, BufferGeometry, Mesh, Points, RawShaderMaterial, Scene, Texture, Vector4 } from 'three'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { LANDMARKS_STRIDE, LANDMARK_COUNT, createFaceFrame, type RendererOptions } from '../src/index.ts'
+import { LANDMARKS_STRIDE, LANDMARK_COUNT, createFaceFrame } from '../src/face.ts'
+import { type RendererOptions } from '../src/renderer.ts'
 
 // No WebGL in Node: replace three's WebGLRenderer with a recorder; everything else is the real three.js.
 const fake = vi.hoisted(() => ({
@@ -42,7 +43,7 @@ vi.mock('three', async (importOriginal) => {
   return { ...actual, WebGLRenderer }
 })
 
-const { Renderer } = await import('../src/index.ts')
+const { Renderer } = await import('../src/renderer.ts')
 
 function fakeVideo(width = 1280, height = 720) {
   return { videoWidth: width, videoHeight: height, readyState: 4 } as { videoWidth: number; videoHeight: number; readyState: number }

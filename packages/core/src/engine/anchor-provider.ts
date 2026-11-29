@@ -20,6 +20,10 @@ export const TRACKER_FOV_Y = FACE_CAMERA_FOV_Y_DEG
 /** Depth of the plane on which `anchor: "screen"` layers are placed, in cm (in front of any face). */
 export const SCREEN_PLANE_DEPTH_CM = 10
 
+/**
+ * The anchors of the current frame (`FrameContext.anchors`): matrices of the face anchors of each tracked face (spec
+ * §5).
+ */
 export interface AnchorProvider {
   /**
    * Writes into `out` the matrix of `anchor` for face slot `face` (0 ≤ face < faces.count). `follow` resolves `auto`

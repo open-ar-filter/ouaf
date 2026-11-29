@@ -77,6 +77,7 @@ export const ENGINE_VERSION = '1.0.0'
  */
 export const CONTEXT_LOSS_WINDOW_MS = 5000
 
+/** Options of `createEngine`. */
 export interface EngineOptions {
   /** Canvas the engine renders into (it creates a WebGL2 context on it). Size it with CSS. */
   canvas: HTMLCanvasElement | OffscreenCanvas
@@ -164,6 +165,7 @@ const HEAVY_STACK_WINDOWS = 3
 /** How the engine runs a source (spec §12.1): see `Engine.regime`. */
 export type SourceRegime = 'live' | 'file'
 
+/** Options of `engine.setSource`. */
 export interface SourceOptions {
   /** Mirror the image (canvas, still image). Default: false. `VideoSource` and `OfflineVideoSource` carry their own. */
   mirror?: boolean
@@ -188,6 +190,7 @@ export interface ExportOptions extends VideoEncodingOptions {
   onProgress?: (progress: ExportProgress) => void
 }
 
+/** `ExportOptions.onProgress`: how far an `engine.export` has got. */
 export interface ExportProgress {
   /** Frames encoded so far. */
   readonly frame: number
@@ -266,6 +269,7 @@ export interface PerformanceEvent {
   trackingHz: number
 }
 
+/** `engine.on('warning')`: a problem the engine went on after (a throwing listener, a layer or tracker warning…). */
 export interface EngineWarning {
   message: string
   /** Filter concerned, when there is one. */
@@ -312,6 +316,7 @@ export type EngineEvents = {
  */
 export type FilterInput = string | URL | Blob | ArrayBuffer | Uint8Array | FilterSource
 
+/** A filter of `engine.setFilters`, with the initial values of its params. */
 export interface FilterSpec {
   src: FilterInput
   params?: Readonly<Record<string, unknown>>
@@ -320,10 +325,11 @@ export interface FilterSpec {
 /**
  * What `setSource` accepts: a `VideoSource` (`CameraSource`, `VideoFileSource`) or a playing `<video>` (live), a
  * canvas (`HTMLCanvasElement`, `OffscreenCanvas`, read on every animation frame: live), a still image
- * (`HTMLImageElement`, `ImageBitmap`, `VideoFrame`: file), an `OfflineVideoSource` (file), or anything a source plugin
- * accepts.
+ * (`HTMLImageElement`, `ImageBitmap`, `VideoFrame`: file), an `OfflineVideoSource` (file), or the object a source
+ * plugin accepts (`SourceImpl.accepts`, e.g. `{ kind: 'rtsp', url }`). Not a string or a number: TypeScript refuses
+ * them, and the engine throws `IncompatibleSourceError`.
  */
-export type SourceInput = VideoSource | HTMLVideoElement | FrameImage | OfflineVideoSource | unknown
+export type SourceInput = VideoSource | HTMLVideoElement | FrameImage | OfflineVideoSource | object
 
 /** What drives the frames of the current source. Async loops stop when `Engine.#feed` is no longer theirs. */
 type Feed =
@@ -337,6 +343,10 @@ type Feed =
 /** Frames between two checks that a live canvas is still readable (it can become tainted at any time). */
 const CANVAS_CHECK_FRAMES = 60
 
+/**
+ * The engine: renders a source with a stack of filters on a canvas (`createEngine`; the public API is described in
+ * `docs/decisions/engine-architecture.md`).
+ */
 export class Engine {
   readonly maxFaces: number
   readonly assetsBaseUrl: string

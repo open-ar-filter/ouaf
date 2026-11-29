@@ -4,6 +4,7 @@ import { EXIT, UsageError, type Command } from '../command.ts'
 import { findFfmpeg, spawnRunner, ToolError, type ProcessRunner } from '../ffmpeg.ts'
 import { checkOptions, PACK_DEFAULTS, packAlpha, PackError, PackInputError, resolveInput, type PackResult } from '../pack-alpha.ts'
 
+/** What `createPackAlpha` may replace (tests): the process runner, the environment. */
 export interface PackAlphaDeps {
   /** Runs ffmpeg and ffprobe (default: child processes). */
   runner?: ProcessRunner
@@ -44,6 +45,7 @@ Exit codes:
   1  the conversion failed: ffmpeg missing, input without alpha or unreadable, ffmpeg error
   2  usage error: bad arguments, missing input, output exists`
 
+/** The `pack-alpha` subcommand, with its dependencies injected. */
 export function createPackAlpha(deps: PackAlphaDeps = {}): Command {
   const runner = deps.runner ?? spawnRunner
   const env = deps.env ?? process.env

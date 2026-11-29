@@ -9,6 +9,7 @@ import { Content } from './content.ts'
 
 /** Render stages, in order. Within a stage, order follows the filter stack, then the layer order. */
 export const STAGES = ['background', 'video', 'face', 'warp', 'objects', 'color', 'overlay'] as const
+/** A rendering stage (spec §7), in drawing order: `STAGES`. */
 export type Stage = (typeof STAGES)[number]
 
 /** Anchor reference; checked against the registry (plugins can add anchors). */
@@ -18,6 +19,7 @@ export const AnchorName = Type.String({
   description: 'Anchor, e.g. "forehead", "leftEye", "noseTip", "screen".',
 })
 
+/** Schema of a layer's `faces`: which faces it is drawn for (spec §5.4). */
 export const FacesSelector = Type.Union(
   [Type.Literal('all'), Type.Literal('first'), Type.Literal('largest'), Type.Integer({ minimum: 1, maximum: 16 })],
   { default: 'all', description: 'Faces affected: "all" (one instance per face), "first", "largest", or a maximum count.' },
@@ -68,6 +70,7 @@ function layerType<L extends string, T extends TProperties>(type: L, props: T, d
   return Type.Object({ type: Type.Literal(type), ...LayerBase, ...props }, { additionalProperties: false, description })
 }
 
+/** Schema of the `text` layer (spec §7). */
 export const TextLayer = layerType(
   'text',
   {
@@ -101,6 +104,7 @@ export const TextLayer = layerType(
   'Text attached to an anchor. Rasterized once into a texture, redrawn only when it changes.',
 )
 
+/** Schema of the `sticker` layer (spec §7). */
 export const StickerLayer = layerType(
   'sticker',
   {
@@ -115,6 +119,7 @@ export const StickerLayer = layerType(
   '2D image or animation attached to an anchor.',
 )
 
+/** Schema of a `model` layer's procedural shape, instead of a glTF file. */
 export const Shape = Type.Object(
   {
     shape: Type.Enum(['box', 'sphere', 'torus', 'ring', 'cone', 'cylinder', 'plane'], {
@@ -129,6 +134,7 @@ export const Shape = Type.Object(
   { additionalProperties: false, description: 'Shape generated without a file, e.g. { "shape": "torus", "color": "#ff00cc" }.' },
 )
 
+/** Schema of the `model` layer (spec §7). */
 export const ModelLayer = layerType(
   'model',
   {
@@ -155,6 +161,7 @@ export const ModelLayer = layerType(
   '3D object attached to an anchor.',
 )
 
+/** Schema of the `warp` layer (spec §7). */
 export const WarpLayer = layerType(
   'warp',
   {
@@ -170,6 +177,7 @@ export const WarpLayer = layerType(
 
 const Amount = (description: string, min = -1, max = 1) => Type.Optional(Bindable(Type.Number({ minimum: min, maximum: max, default: 0, description })))
 
+/** Schema of the `color` layer (spec §7). */
 export const ColorLayer = layerType(
   'color',
   {
@@ -189,6 +197,7 @@ export const ColorLayer = layerType(
 
 const UniformValue = Type.Union([Type.Number(), Type.Boolean(), Vec2, Vec3, Color])
 
+/** Schema of the `shader` layer (spec §11). */
 export const ShaderLayer = layerType(
   'shader',
   {
@@ -208,6 +217,7 @@ export const ShaderLayer = layerType(
   'Custom effect written in GLSL (fragment only).',
 )
 
+/** Schema of the `canvas` layer, drawn by the script (spec §12.6). */
 export const CanvasLayer = layerType(
   'canvas',
   {
@@ -236,6 +246,7 @@ export interface LayerTypeDef {
   requiresId?: boolean
 }
 
+/** The v1 layer types: schema, stage and capabilities of each (the registry's `layers`). */
 export const BUILTIN_LAYERS: LayerTypeDef[] = [
   { type: 'text', schema: TextLayer, stage: (l) => (l.overlay ? 'overlay' : 'objects'), plugin: 'core', since: '1.0', anchored: true },
   { type: 'sticker', schema: StickerLayer, stage: (l) => (l.overlay ? 'overlay' : 'objects'), plugin: 'core', since: '1.0', anchored: true },
@@ -253,11 +264,19 @@ export const BUILTIN_LAYERS: LayerTypeDef[] = [
   { type: 'canvas', schema: CanvasLayer, stage: (l) => (l.overlay ? 'overlay' : 'objects'), plugin: 'core', since: '1.0', anchored: true, requiresId: true },
 ]
 
+/** A `text` layer (`TextLayer`). */
 export type TTextLayer = Static<typeof TextLayer>
+/** A `sticker` layer (`StickerLayer`). */
 export type TStickerLayer = Static<typeof StickerLayer>
+/** A `model` layer (`ModelLayer`). */
 export type TModelLayer = Static<typeof ModelLayer>
+/** A `warp` layer (`WarpLayer`). */
 export type TWarpLayer = Static<typeof WarpLayer>
+/** A `color` layer (`ColorLayer`). */
 export type TColorLayer = Static<typeof ColorLayer>
+/** A `shader` layer (`ShaderLayer`). */
 export type TShaderLayer = Static<typeof ShaderLayer>
+/** A `canvas` layer (`CanvasLayer`). */
 export type TCanvasLayer = Static<typeof CanvasLayer>
+/** A layer of any v1 type. */
 export type TLayer = TTextLayer | TStickerLayer | TModelLayer | TWarpLayer | TColorLayer | TShaderLayer | TCanvasLayer

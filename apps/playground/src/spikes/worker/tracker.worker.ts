@@ -10,7 +10,7 @@
  * - One frame at a time: the page never sends a frame before the previous result came back. The frame (`VideoFrame`
  *   or `ImageBitmap`) is closed here; the result buffer goes back to the page.
  */
-import { createFaceTracker, faceFrameView, type FaceTracker } from '@ouaf/core'
+import { createFaceTracker, faceFrameView, type FaceTracker } from '@ouaf/core/internal'
 import { HEADER_ERROR, HEADER_FRAME_ID, HEADER_INFERENCE_MS, HEADER_WORKER_MS, type FromWorker, type ToWorker } from './protocol.ts'
 
 /** The dedicated worker global scope, typed loosely (the project compiles against the DOM lib only). */

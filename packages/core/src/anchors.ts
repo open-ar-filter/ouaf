@@ -23,6 +23,7 @@ export const LANDMARK_ANCHORS = {
   rightTemple: [127],
 } as const satisfies Record<string, readonly number[]>
 
+/** Name of a face anchor defined by landmarks (spec §5.1). */
 export type LandmarkAnchor = keyof typeof LANDMARK_ANCHORS
 
 export type AnchorFollow = 'rigid' | 'expression'
@@ -46,6 +47,7 @@ export const ANCHOR_DEFAULT_FOLLOW: Readonly<Record<LandmarkAnchor | 'head', Anc
   rightTemple: 'rigid',
 }
 
+/** Every `LandmarkAnchor`, in declaration order. */
 export const LANDMARK_ANCHOR_NAMES = Object.keys(LANDMARK_ANCHORS) as readonly LandmarkAnchor[]
 
 export interface Point3 {

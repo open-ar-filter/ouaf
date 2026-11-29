@@ -4,21 +4,13 @@ import { createWarpLayer } from '../src/layers/warp/layer.ts'
 import { warpFragment } from '../src/layers/warp/shader.ts'
 import { MAX_CENTRES, STRETCH_MAX, WARP_KINDS, WarpPacker, falloff, warpSource, type WarpKind } from '../src/layers/warp/warp-math.ts'
 import { FaceAnchors } from '../src/engine/anchor-provider.ts'
-import {
-  TRACKER_FOV_Y,
-  computeVideoToClip,
-  createFaceFrame,
-  createVideoToClip,
-  estimateFacePoses,
-  liveAnchorPosition,
-  type AnchorProvider,
-  type BindingEnv,
-  type FaceFrame,
-  type FrameContext,
-  type LayerContext,
-  type LayerDecl,
-  type PassLayer,
-} from '../src/index.ts'
+import { TRACKER_FOV_Y, type AnchorProvider } from '../src/engine/anchor-provider.ts'
+import { computeVideoToClip, createVideoToClip } from '../src/viewport.ts'
+import { createFaceFrame, type FaceFrame } from '../src/face.ts'
+import { estimateFacePoses } from '../src/anchoring/face-pose.ts'
+import { liveAnchorPosition } from '../src/anchors.ts'
+import { type BindingEnv } from '../src/bindings/types.ts'
+import { type FrameContext, type LayerContext, type LayerDecl, type PassLayer } from '../src/engine/layer-type.ts'
 import { bytesPerCall } from './allocation.ts'
 import { writeSyntheticFace } from './synthetic-face.ts'
 

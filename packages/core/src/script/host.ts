@@ -17,7 +17,7 @@
  * - **File sources** (spec §12.1): the engine waits for `settled()` before rendering each frame, so that the answer
  *   to frame N (or to `setup`) is applied at frame N + 1 on every run. The watchdog still bounds the wait.
  * - **Watchdog**: no answer within 1 s (`setup` included) stops the script: its sandbox is removed (which terminates
- *   the Worker) and the engine emits `OuafError('SCRIPT_STOPPED')`. Layers, bindings and the animations already
+ *   the Worker) and the engine emits `OuafError('script-stopped')`. Layers, bindings and the animations already
  *   started keep working; the script stays stopped until the filter is activated again. The 1 s are the script's:
  *   - at activation, the runtime first prepares the canvases and fonts (slow under load, and no script code runs):
  *     the 1 s start when it says that the script starts (`started`), before `script.js` is evaluated; until then
@@ -135,7 +135,7 @@ export interface ScriptHostOptions {
   /** Opens the sandbox (`openSandbox` in a browser). */
   connect(): Promise<ScriptConnection>
   warn(message: string): void
-  /** Asynchronous failures: the sandbox did not start, `SCRIPT_STOPPED`. */
+  /** Asynchronous failures: the sandbox did not start, `script-stopped`. */
   error(error: OuafError): void
   /** `f.emit(name, data)`. */
   emit(name: string, data: unknown): void
@@ -479,7 +479,7 @@ export class ScriptHost {
     else this.#stop(`it did not answer ${seq === 0 ? 'setup' : 'a frame'} within ${SCRIPT_LIMITS.watchdogMs} ms (an endless loop?)`)
   }
 
-  #stop(reason: string, code: 'SCRIPT_STOPPED' | 'script' = 'SCRIPT_STOPPED'): void {
+  #stop(reason: string, code: 'script-stopped' | 'script' = 'script-stopped'): void {
     if (this.#state === 'stopped' || this.#state === 'disposed') return
     this.#state = 'stopped'
     this.#shutdown()

@@ -7,6 +7,7 @@ import type { FrameSample, FrameSampleSink, PipelineInfo } from './stats.ts'
 // Export format (see docs/perf/session-format.md)
 // ---------------------------------------------------------------------------------------------------------------
 
+/** `format` of a perf session file (`docs/perf/session-format.md`). */
 export const PERF_SESSION_FORMAT = 'ouaf-perf-session'
 /** Bumped on any breaking change of `PerfSession`; readers must check it. */
 export const PERF_SESSION_VERSION = 1
@@ -51,6 +52,7 @@ export interface SessionPipelineInfo extends Omit<PipelineInfo, 'delegate'> {
   delegate: Delegate | null
 }
 
+/** Mean and percentiles of a column over the samples (null without samples). */
 export interface SessionDistribution {
   mean: number | null
   p50: number | null
@@ -59,6 +61,7 @@ export interface SessionDistribution {
   max: number | null
 }
 
+/** Statistics of the samples of a session, or of one of its intervals. */
 export interface SessionStats {
   samples: number
   /**
@@ -84,6 +87,7 @@ export interface SessionColumnStats extends SessionDistribution {
   sum: number
 }
 
+/** Statistics of a whole session (`PerfSession.summary`). */
 export interface SessionSummary extends SessionStats {
   /** Total time the page was hidden during the recording (ms). */
   hiddenMs: number
@@ -91,6 +95,7 @@ export interface SessionSummary extends SessionStats {
   droppedEvents: number
 }
 
+/** Statistics of one interval of a session (`PerfSession.intervals`). */
 export interface SessionInterval extends SessionStats {
   /** Start of the interval, relative to the start of the recording (ms). */
   startMs: number
@@ -140,6 +145,7 @@ const BUILTIN_COLUMNS: readonly string[] = ['t', 'mediaTime', 'trackingMs', 'ren
 export const DEFAULT_SESSION_CAPACITY = 72_000
 const DEFAULT_MAX_EVENTS = 10_000
 
+/** Options of `SessionRecorder`. */
 export interface SessionRecorderOptions {
   /** Maximum number of samples; the recording stops by itself when it is reached. Default: 72 000. */
   capacity?: number
@@ -158,11 +164,13 @@ export interface SessionRecorderOptions {
   wallClock?: () => number
 }
 
+/** Options of `SessionRecorder.start`. */
 export interface SessionStartOptions {
   /** Stops the recording automatically after this long (ms). */
   maxDurationMs?: number
 }
 
+/** State of a `SessionRecorder`. */
 export type SessionRecorderState = 'idle' | 'recording' | 'stopped'
 
 /**

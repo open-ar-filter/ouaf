@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SANDBOX_CSP, SANDBOX_HEADERS, SANDBOX_PROTOCOL, sandboxDocument } from '../src/index.ts'
+import { SANDBOX_CSP, SANDBOX_HEADERS, SANDBOX_PROTOCOL, sandboxDocument } from '../src/script/sandbox-document.ts'
 
 describe('sandbox document (#181)', () => {
   it('carries its CSP and announces its protocol version', () => {

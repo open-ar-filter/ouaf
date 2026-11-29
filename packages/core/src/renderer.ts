@@ -19,6 +19,7 @@ import {
 import { LANDMARKS_STRIDE, LANDMARK_COUNT, type FaceFrame } from './face.ts'
 import { computeVideoToClip, createVideoToClip, resolveRenderSize, type FitMode, type Size } from './viewport.ts'
 
+/** Options of the phase 0 `Renderer`. */
 export interface RendererOptions {
   /** Video element playing the camera stream (`VideoSource.video`: camera or file). */
   video: HTMLVideoElement

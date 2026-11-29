@@ -26,6 +26,10 @@
  * resolution stays as it is.
  */
 
+/**
+ * Levels and thresholds of the adaptive render resolution: `EngineOptions.adaptiveResolution` overrides some of
+ * `DEFAULT_RESOLUTION_TUNING`.
+ */
 export interface ResolutionTuning {
   /** Scales of the internal resolution, from full (1) down, relative to the host's own resolution. */
   levels: readonly number[]
@@ -58,6 +62,7 @@ export interface ResolutionTuning {
   pauseMs: number
 }
 
+/** The adaptive render resolution's default levels and thresholds (`EngineOptions.adaptiveResolution`). */
 export const DEFAULT_RESOLUTION_TUNING: Readonly<ResolutionTuning> = {
   levels: [1, 0.85, 0.7, 0.6, 0.5],
   windowMs: 1000,

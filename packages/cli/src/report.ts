@@ -37,6 +37,7 @@ export function formatReport(report: PackageReport): string {
   return lines.join('\n')
 }
 
+/** A report as the JSON `ouaf validate --json` prints (`REPORT_FORMAT`). */
 export function reportJson(report: PackageReport): string {
   return JSON.stringify({ format: REPORT_FORMAT, ...report }, null, 2)
 }

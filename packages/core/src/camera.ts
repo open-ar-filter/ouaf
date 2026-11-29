@@ -1,7 +1,9 @@
 import type { VideoSource } from './video-source.ts'
 
+/** Front (`user`) or back (`environment`) camera. */
 export type FacingMode = 'user' | 'environment'
 
+/** Options of `CameraSource.open`. */
 export interface CameraOptions {
   /** Which camera to open. Default: `'user'` (front camera). Ignored when `deviceId` is set. */
   facingMode?: FacingMode
@@ -31,6 +33,7 @@ export interface CameraOptions {
 /** `CameraOptions.retryDelaysMs` by default. */
 export const CAMERA_RETRY_DELAYS_MS: readonly number[] = [300, 1000, 2000]
 
+/** Why the camera could not be opened (`CameraError.code`). */
 export type CameraErrorCode =
   | 'not-supported' // no getUserMedia in this browser
   | 'insecure-context' // page not served over HTTPS / localhost

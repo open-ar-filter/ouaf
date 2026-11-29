@@ -1,16 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import {
-  CANONICAL_FACE,
-  FACE_MESH_TRIANGLES,
-  FACE_MESH_VERTICES,
-  FACE_OVAL,
-  cameraToVideo,
-  computeAnchorMatrix,
-  createFaceFrame,
-  estimateFacePoses,
-  writeFaceMesh,
-  type FaceFrame,
-} from '../src/index.ts'
+import { CANONICAL_FACE } from '../src/anchoring/canonical-face.ts'
+import { FACE_MESH_TRIANGLES, FACE_MESH_VERTICES, FACE_OVAL, writeFaceMesh } from '../src/anchoring/face-mesh.ts'
+import { cameraToVideo, estimateFacePoses } from '../src/anchoring/face-pose.ts'
+import { computeAnchorMatrix } from '../src/anchoring/anchor-matrix.ts'
+import { createFaceFrame, type FaceFrame } from '../src/face.ts'
 import {
   DEPTH_TOLERANCE,
   HEAD_CENTER,

@@ -7,11 +7,13 @@ import { join, relative, sep } from 'node:path'
 import { PACKAGE_MAX_ARCHIVE_BYTES, zipEntryType, type PackageEntryInfo } from '@ouaf/spec'
 import { readZipEntries, readZipEntry, ZipError, type ZipEntry } from './zip.ts'
 
+/** What an entry of a package is: a file, a symbolic link, or something else. */
 export type EntryType = PackageEntryInfo['type']
 
 /** A file of the package: path ("assets/hat.png"), type and uncompressed size (the shape `@ouaf/spec` checks). */
 export type PackageEntry = PackageEntryInfo
 
+/** A package to validate, from a folder, a `.ouaf` archive or memory: its entries, and a reader of their content. */
 export interface PackageSource {
   kind: 'folder' | 'zip' | 'memory'
   /** What the user passed (folder or file path), for messages. */
@@ -32,6 +34,7 @@ export class SourceError extends Error {
   }
 }
 
+/** A package source over a folder (development): its files, links and special entries. */
 export async function openFolder(dir: string, label = dir): Promise<PackageSource> {
   const entries: PackageEntry[] = []
   const walk = async (abs: string): Promise<void> => {
@@ -54,6 +57,7 @@ export async function openFolder(dir: string, label = dir): Promise<PackageSourc
   }
 }
 
+/** A package source over the bytes of a `.ouaf` archive. Throws `SourceError` when it is not a readable zip. */
 export function zipSource(zip: Uint8Array, label: string): PackageSource {
   let raw: ZipEntry[]
   try {
@@ -83,6 +87,7 @@ export function zipSource(zip: Uint8Array, label: string): PackageSource {
   }
 }
 
+/** A package source over a `.ouaf` file. An archive over the size limit is not read (spec §3, #225). */
 export async function openZip(file: string, label = file): Promise<PackageSource> {
   const size = (await stat(file)).size
   if (size > PACKAGE_MAX_ARCHIVE_BYTES) return oversized(size, label)

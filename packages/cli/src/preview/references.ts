@@ -25,6 +25,7 @@ export const VIDEO_TYPES: Readonly<Record<string, string>> = { '.mp4': 'video/mp
 /** Copies of a still image rendered by default: tracking and smoothing settle over them. */
 export const IMAGE_FRAMES = 10
 
+/** A reference of `ouaf preview`: a clip or image, the frames rendered, the faces expected. */
 export interface Reference {
   /** Name of the screenshot (`<id>.png`): letters, digits, `-`, `_`. */
   id: string
@@ -109,6 +110,7 @@ export async function loadReferences(path: string): Promise<Reference[]> {
   })
 }
 
+/** Options of `inputReference`: which frames of a clip or image to render. */
 export interface InputOptions {
   /** Clip: time of the screenshot (s). Default: 1. */
   at?: number

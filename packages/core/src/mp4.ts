@@ -11,6 +11,7 @@
  * (`avc1`, `avc3`), H.265 (`hvc1`, `hev1`), VP9 (`vp09`), AV1 (`av01`). Audio codecs: AAC (`mp4a`), Opus, FLAC.
  */
 
+/** A sample (one encoded frame, or audio frames) of an MP4 track: where it is in the file and when it plays. */
 export interface Mp4Sample {
   /** Byte range in the file. */
   readonly offset: number
@@ -23,6 +24,7 @@ export interface Mp4Sample {
   readonly sync: boolean
 }
 
+/** The video track of an MP4 / MOV file, as `demuxMp4` reads it: codec, configuration, samples. */
 export interface Mp4VideoTrack {
   /** WebCodecs codec string (`avc1.4d401f`). */
   readonly codec: string
@@ -39,6 +41,7 @@ export interface Mp4VideoTrack {
   readonly samples: readonly Mp4Sample[]
 }
 
+/** The audio track of an MP4 / MOV file, as `demuxMp4Audio` reads it. */
 export interface Mp4AudioTrack {
   /** Sample description type: `mp4a` (AAC), `Opus` or `fLaC`. */
   readonly format: string

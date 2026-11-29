@@ -2,7 +2,7 @@
  * Measurements of the #6 spike (tracking in a worker vs on the main thread), recorded as extra columns of the
  * performance session (`SessionRecorderOptions.columns`, see docs/perf/session-format.md).
  */
-import { summarizeInto, type Distribution } from '@ouaf/core'
+import { summarizeInto, type Distribution } from '@ouaf/core/perf'
 
 /**
  * Extra per-frame columns. One sample = one camera frame handled by the page (frame callback). Values that belong

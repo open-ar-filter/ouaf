@@ -8,6 +8,7 @@
  * Packages are small (≤ 5 MB recommended, an engine MAY refuse above 50 MB), so the archive is read in memory.
  */
 
+/** An entry of a zip archive, from its central directory (`readZipEntries`). */
 export interface ZipEntry {
   /** Entry name as stored (directories end with "/"). */
   name: string
@@ -22,6 +23,7 @@ export interface ZipEntry {
   localOffset: number
 }
 
+/** Code of a `ZipError`: corrupt (`zip-invalid`) or a zip feature packages do not need (`zip-unsupported`). */
 export type ZipErrorCode = 'zip-invalid' | 'zip-unsupported'
 
 /** The archive cannot be read: corrupt (`zip-invalid`) or using a zip feature packages do not need (`zip-unsupported`). */
@@ -40,6 +42,7 @@ const LOCAL = 0x04034b50
 
 /** Compression methods of the entries a package may contain. */
 export const ZIP_STORED = 0
+/** Compression method of a deflated zip entry. */
 export const ZIP_DEFLATED = 8
 
 const utf8 = new TextDecoder('utf-8')

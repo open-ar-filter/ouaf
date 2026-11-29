@@ -7,15 +7,9 @@
  *   arrive while the worker is busy are not sent (counted in the `dropped` column).
  */
 import {
-  copyFaceFrame,
-  createFaceTracker,
-  faceFrameByteLength,
-  faceFrameView,
-  type Delegate,
-  type FaceFrame,
-  type FaceTracker,
-  type VideoFrameInfo,
-} from '@ouaf/core'
+  copyFaceFrame, createFaceTracker, faceFrameByteLength, faceFrameView, type FaceTracker, type VideoFrameInfo
+} from '@ouaf/core/internal'
+import { type Delegate, type FaceFrame } from '@ouaf/core'
 import type { SampleExtras } from './metrics.ts'
 import { HEADER_ERROR, HEADER_FRAME_ID, HEADER_INFERENCE_MS, HEADER_WORKER_MS, type FromWorker, type ToWorker } from './protocol.ts'
 

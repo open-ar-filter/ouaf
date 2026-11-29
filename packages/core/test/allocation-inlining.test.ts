@@ -12,26 +12,19 @@ import { AMOUNT_COUNT, writeGradeUniforms } from '../src/layers/color/grade.ts'
 import { OCCLUDER_VERTICES, writeHeadOccluder } from '../src/layers/model/occluder.ts'
 import { ShaderFaceInputs } from '../src/layers/shader/inputs.ts'
 import { WarpPacker } from '../src/layers/warp/warp-math.ts'
-import {
-  BLENDSHAPES_STRIDE,
-  ExpressionEventDetector,
-  FaceBindingData,
-  FaceIdentityTracker,
-  FaceSmoother,
-  OneEuroBank,
-  TRACKER_FOV_Y,
-  blendshapeIndex,
-  compileNumberBinding,
-  computeAnchorMatrix,
-  computeVideoToClip,
-  createFaceFrame,
-  createSignals,
-  createVideoToClip,
-  estimateFacePose,
-  estimateFacePoses,
-  readExpressionSignals,
-  type BindingEnv,
-} from '../src/index.ts'
+import { BLENDSHAPES_STRIDE, blendshapeIndex, createFaceFrame } from '../src/face.ts'
+import { ExpressionEventDetector } from '../src/expressions/detector.ts'
+import { FaceBindingData } from '../src/bindings/face-data.ts'
+import { FaceIdentityTracker } from '../src/anchoring/face-identity.ts'
+import { FaceSmoother } from '../src/anchoring/face-smoother.ts'
+import { OneEuroBank } from '../src/anchoring/one-euro.ts'
+import { TRACKER_FOV_Y } from '../src/engine/anchor-provider.ts'
+import { compileNumberBinding } from '../src/bindings/compile.ts'
+import { computeAnchorMatrix } from '../src/anchoring/anchor-matrix.ts'
+import { computeVideoToClip, createVideoToClip } from '../src/viewport.ts'
+import { createSignals, readExpressionSignals } from '../src/expressions/signals.ts'
+import { estimateFacePose, estimateFacePoses } from '../src/anchoring/face-pose.ts'
+import { type BindingEnv } from '../src/bindings/types.ts'
 import { bytesPerCall, limitInlining } from './allocation.ts'
 import { writeSyntheticFace } from './synthetic-face.ts'
 

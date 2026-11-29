@@ -64,6 +64,7 @@ export interface FaceTrackerOptions {
   canvas?: HTMLCanvasElement | OffscreenCanvas
 }
 
+/** How MediaPipe loads its wasm: a classic script (main thread) or an ES module (module workers). */
 export type WasmLoader = 'classic' | 'module'
 
 /** The part of MediaPipe's `FaceLandmarker` the tracker relies on (replaced by a fake in unit tests). */

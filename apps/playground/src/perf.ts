@@ -1,16 +1,8 @@
 import {
-  RollingStats,
-  SessionRecorder,
-  VERSION,
-  collectDeviceInfo,
-  createRollingSnapshot,
-  stringifySession,
-  type DeviceInfo,
-  type FrameSample,
-  type FrameSampleSink,
-  type PerfSession,
-  type PipelineInfo,
-} from '@ouaf/core'
+  RollingStats, SessionRecorder, collectDeviceInfo, createRollingSnapshot, stringifySession, type DeviceInfo,
+  type FrameSample, type FrameSampleSink, type PerfSession, type PipelineInfo
+} from '@ouaf/core/perf'
+import { VERSION } from '@ouaf/core'
 
 export interface PlaygroundPerf extends FrameSampleSink {
   /** Element holding the overlay (fps, timings, recorder controls). */

@@ -13,8 +13,10 @@ import type { TShaderLayer } from './layers.ts'
 import { shaderNameProblem, shaderUses } from './shader.ts'
 import { mapKeyValue } from './bindings.ts'
 
+/** Severity of an `Issue`: an error makes the manifest invalid, a warning does not. */
 export type Severity = 'error' | 'warning'
 
+/** A problem `validateManifest` found: severity, stable code, JSON pointer, message and a fix hint. */
 export interface Issue {
   severity: Severity
   /** Stable code, usable for translation or filtering. */
@@ -25,6 +27,7 @@ export interface Issue {
   hint?: string
 }
 
+/** What `validateManifest` returns: `ok` when there is no error, and the issues found. */
 export interface ValidationResult {
   ok: boolean
   errors: Issue[]

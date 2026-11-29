@@ -1,16 +1,9 @@
 import {
-  CameraError,
-  CameraSource,
-  VideoFileSource,
-  FrameScheduler,
-  VERSION,
-  createFaceFrame,
-  createFrameSample,
-  type FaceFrame,
-  type FaceTracker,
-  type FacingMode,
-  type VideoSource,
+  CameraError, CameraSource, VideoFileSource, VERSION, createFaceFrame, type FaceFrame, type FacingMode,
+  type VideoSource
 } from '@ouaf/core'
+import { FrameScheduler, type FaceTracker } from '@ouaf/core/internal'
+import { createFrameSample } from '@ouaf/core/perf'
 import { createPerf, type PlaygroundPerf } from './perf.ts'
 import { createRenderer, type PlaygroundRenderer } from './render.ts'
 import { createTestHook } from './test-hook.ts'

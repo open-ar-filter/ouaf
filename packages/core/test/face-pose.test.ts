@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { cameraToVideo, createFaceFrame, estimateFacePose, estimateFacePoses, videoToCamera } from '../src/index.ts'
+import { cameraToVideo, estimateFacePose, estimateFacePoses, videoToCamera } from '../src/anchoring/face-pose.ts'
+import { createFaceFrame } from '../src/face.ts'
 import { bytesPerCall } from './allocation.ts'
 import { poseRotation, writeSyntheticFace, type SyntheticPose } from './synthetic-face.ts'
 

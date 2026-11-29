@@ -10,17 +10,10 @@
  * - `maxFaces=N` (1–8, default 2), `delegate=CPU`, and the renderer options of the main page (`anchors=0`, `res`…).
  */
 import {
-  CameraError,
-  CameraSource,
-  FrameScheduler,
-  VideoFileSource,
-  VERSION,
-  createDistribution,
-  createFaceFrame,
-  createFrameSample,
-  type FacingMode,
-  type VideoSource,
+  CameraError, CameraSource, VideoFileSource, VERSION, createFaceFrame, type FacingMode, type VideoSource
 } from '@ouaf/core'
+import { FrameScheduler } from '@ouaf/core/internal'
+import { createDistribution, createFrameSample } from '@ouaf/core/perf'
 import { createPerf } from '../../perf.ts'
 import { createRenderer, type PlaygroundRenderer } from '../../render.ts'
 import { requestedDelegate } from '../../tracking.ts'
