@@ -5,9 +5,10 @@
  * functions and initial state, and an optional `assets/` folder. The packer:
  *
  * 1. bundles `filter.js` with Rolldown (TypeScript, relative and npm imports), the bundler of the Vite playground, so
- *    that a packed filter is compiled as in dev mode. The bundle is written once as an ES module without `import`,
- *    `script.js`, and once as a classic script for step 2. `import { defineFilter } from '@ouaf/spec'` is replaced
- *    by the identity function, so the format library is not bundled;
+ *    that a packed filter is compiled as in dev mode; only files of the folder and npm packages are read (#224). The
+ *    bundle is written once as an ES module without `import`, `script.js`, and once as a classic script for step 2.
+ *    `import { defineFilter } from '@ouaf/spec'` is replaced by the identity function, so the format library is not
+ *    bundled;
  * 2. runs the classic script once and reads its default export, in a Node process of its own with nearly every
  *    permission withdrawn, then in a `node:vm` context without Node APIs, with a time limit (`pack-run.ts`);
  * 3. there too, separates the data (`manifest.json`, with the `ouaf` field and the `script` section filled in) from the
@@ -24,8 +25,8 @@
  * why it lowers the risk of packing a filter one did not write without removing it.
  */
 import { spawn } from 'node:child_process'
-import { lstat, readdir, readFile, stat } from 'node:fs/promises'
-import { join, relative, resolve, sep } from 'node:path'
+import { lstat, readdir, readFile, realpath, stat } from 'node:fs/promises'
+import { isAbsolute, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { rolldown, type Plugin, type RollupLog } from 'rolldown'
 import { CHILD_FLAG, GLOBAL, issue, RUN_TIMEOUT_MS, timeoutIssue, type Problems, type RunReply, type RunRequest } from './pack-run.ts'
@@ -131,6 +132,73 @@ const specShim: Plugin = {
   load: (id) => (id === SPEC_SHIM ? 'export function defineFilter(def) { return def }\n' : undefined),
 }
 
+/** Module id given to an import refused by `folderGuard`: an empty module, so the build goes on and reports them all. */
+const REFUSED = '\0ouaf:refused:'
+
+/**
+ * May the bundle read `file` (absolute, links resolved)? Files of the filter folder `root` (links resolved) and npm
+ * packages found as Node finds them: under a `node_modules` folder of `root` or of one of its parents, not in a hidden
+ * entry of it (`.cache`, `.bin`, `.package-lock.json`…).
+ */
+export function mayBundle(root: string, file: string): boolean {
+  const inside = (path: string, parent: string) => path.startsWith(parent.endsWith(sep) ? parent : parent + sep)
+  if (inside(file, root)) return true
+  const parts = file.split(sep)
+  for (let i = parts.indexOf('node_modules'); i > 0; i = parts.indexOf('node_modules', i + 1)) {
+    const parent = parts.slice(0, i).join(sep) || sep
+    const owner = root === parent || inside(root, parent)
+    if (owner && parts[i + 1] && !parts[i + 1]!.startsWith('.')) return true
+  }
+  return false
+}
+
+/** Line and column (1-based) of the first quoted `source` in `code`, where an import of it most likely is. */
+function locate(code: string, source: string): { line?: number; column?: number } {
+  const at = [`'${source}'`, `"${source}"`, `\`${source}\``].map((q) => code.indexOf(q)).filter((i) => i >= 0)
+  if (!at.length) return {}
+  const index = Math.min(...at)
+  const before = code.slice(0, index).split('\n')
+  return { line: before.length, column: before.at(-1)!.length + 1 }
+}
+
+/**
+ * Refuses imports that resolve outside the filter folder (#224): Rolldown reads any file a module imports, and its
+ * content ends up in `script.js`, so `import x from '../../.ssh/config.json'` would put a file of the machine that packs
+ * into the package. Links are resolved first: a link in the folder to a file outside is refused too. npm packages are
+ * allowed where Node would find them (`mayBundle`); a package linked to a folder outside (`npm link`, a workspace) is
+ * not. The plugin comes first, so it sees what the others (the `@ouaf/spec` shim, Rolldown) resolve.
+ */
+function folderGuard(root: string): { plugin: Plugin; refused: () => PackageIssue[] } {
+  const refused = new Map<string, PackageIssue>()
+  const plugin: Plugin = {
+    name: 'ouaf-folder-guard',
+    async resolveId(source, importer, options) {
+      const resolved = await this.resolve(source, importer, { ...options, skipSelf: true })
+      if (!resolved || resolved.external || !isAbsolute(resolved.id)) return resolved
+      const file = resolved.id.replace(/[?#].*$/, '')
+      const real = await realpath(file).catch(() => file)
+      if (mayBundle(root, real)) return resolved
+      const posix = (path: string) => relative(root, path).split(sep).join('/')
+      const from = importer ? posix(await realpath(importer).catch(() => importer)) : undefined
+      const key = `${from}\n${source}`
+      if (!refused.has(key)) {
+        const where = importer ? locate(await readFile(importer, 'utf8').catch(() => ''), source) : {}
+        refused.set(key, issue('error', 'import-outside', from ?? source, '',
+          `"${source}" resolves outside the filter folder (${posix(real)}): ouaf pack only bundles the folder's files and npm packages.`,
+          'Copy the file into the filter folder, or install the code as an npm package (a package linked to a folder elsewhere is refused too).',
+          where.line, where.column))
+      }
+      // Without an extension: Rolldown would parse the empty module of a `.json` as JSON.
+      return { id: `${REFUSED}${[...refused.keys()].indexOf(key)}` }
+    },
+    load: (id) => (id.startsWith(REFUSED) ? { code: 'export default undefined\n', moduleType: 'js' } : undefined),
+  }
+  // Imports resolve in parallel: the issues are sorted, for the same report every time.
+  const sorted = () => [...refused.values()].sort((a, b) =>
+    (a.file < b.file ? -1 : a.file > b.file ? 1 : (a.line ?? 0) - (b.line ?? 0) || (a.column ?? 0) - (b.column ?? 0)))
+  return { plugin, refused: sorted }
+}
+
 /** The two outputs of one bundle: `script.js` and the same code as a classic script, for `node:vm`. */
 interface Bundle {
   module: string
@@ -142,7 +210,7 @@ function buildIssue(dir: string, p: Problems, log: RollupLog, severity: 'error' 
   // eslint-disable-next-line no-control-regex
   const text = log.message.replace(/\x1b\[[0-9;]*m/g, '').split('\n')[0]!.replace(/^\[[A-Z_]+\]\s*/, '')
   const file = log.loc?.file ?? log.id
-  const path = file ? relative(resolve(dir), file).split(sep).join('/') : p.entry
+  const path = file ? relative(dir, file).split(sep).join('/') : p.entry
   return issue(severity, severity === 'error' ? 'build-error' : 'build-warning', path, '', text, undefined,
     log.loc ? log.loc.line : undefined, log.loc ? log.loc.column + 1 : undefined)
 }
@@ -153,26 +221,34 @@ function buildIssue(dir: string, p: Problems, log: RollupLog, severity: 'error' 
  */
 async function bundle(dir: string, p: Problems): Promise<Bundle | undefined> {
   const logs: { level: 'error' | 'warning'; log: RollupLog }[] = []
+  // The folder's real path: Rolldown resolves links, and names modules relative to `cwd` in `script.js`.
+  const root = await realpath(dir)
+  const guard = folderGuard(root)
+  // The empty module of a refused import lacks the names imported from it: the refusal is the error.
+  const ofRefused = (log: RollupLog) => `${log.id ?? ''}${log.message}`.includes(REFUSED.slice(1))
   const report = () => {
+    const refused = guard.refused()
+    p.errors.push(...refused)
     // Each `generate` logs the same problems again: report each one once.
     const seen = new Set<string>()
     for (const { level, log } of logs) {
-      const i = buildIssue(dir, p, log, level)
+      const i = buildIssue(root, p, log, level)
       const key = JSON.stringify([i.file, i.line, i.column, i.message])
       if (seen.has(key)) continue
       seen.add(key)
       ;(level === 'error' ? p.errors : p.warnings).push(i)
     }
+    return refused.length > 0 || logs.some((l) => l.level === 'error')
   }
   const built = await rolldown({
     input: p.entry,
-    cwd: resolve(dir),
+    cwd: root,
     // Browser resolution of npm packages, no Node built-ins.
     platform: 'browser',
     transform: { target: 'es2022' },
-    plugins: [specShim],
+    plugins: [guard.plugin, specShim],
     onLog: (level, log) => {
-      if (level === 'debug' || level === 'info') return
+      if (level === 'debug' || level === 'info' || ofRefused(log)) return
       logs.push({ level: log.code === 'UNRESOLVED_IMPORT' ? 'error' : 'warning', log })
     },
   })
@@ -182,13 +258,12 @@ async function bundle(dir: string, p: Problems): Promise<Bundle | undefined> {
     // The banner is added here: Rolldown 1.2 drops `output.banner` when the first module is the `@ouaf/spec` shim.
     const module = await built.generate({ format: 'esm', codeSplitting: false })
     const classic = await built.generate({ format: 'iife', codeSplitting: false, name: GLOBAL, exports: 'named' })
-    report()
-    if (logs.some((l) => l.level === 'error')) return undefined
+    if (report()) return undefined
     return { module: `${banner}\n${module.output[0].code}`, classic: classic.output[0].code }
   } catch (e) {
     const errors = (e as { errors?: RollupLog[] }).errors
     if (!Array.isArray(errors)) throw e
-    for (const log of errors) p.errors.push(buildIssue(dir, p, log, 'error'))
+    for (const log of errors) if (!ofRefused(log)) logs.push({ level: 'error', log })
     report()
     return undefined
   } finally {

@@ -52,8 +52,11 @@ layers lower the risk of packing or previewing a filter you did not write, they 
 unknown authors (a gallery, submissions checked in CI), run the tools in a disposable container or VM, without
 secrets, and prefer `ouaf validate` on the `.ouaf` package, which runs no filter code.
 
-Bundling (`ouaf pack` step 1) runs no filter code but reads the files it imports
-([#224](https://github.com/open-ar-filter/ouaf/issues/224): imports outside the folder are not refused yet).
+Bundling (`ouaf pack` step 1) runs no filter code, but it reads the files the filter imports and copies them into
+`script.js`. So it only bundles the files of the filter folder and npm packages, from a `node_modules` folder of the
+filter folder or of one of its parents: an import that resolves elsewhere (`../`, an absolute path, a symbolic link
+that points outside, a package linked to another folder) is an error, and nothing is read from it
+([#224](https://github.com/open-ar-filter/ouaf/issues/224)).
 
 Out of scope: a host that runs untrusted code itself, or loosens the sandbox (for example a CSP that blocks the
 sandbox altogether, which only stops scripts from running, see [`docs/privacy.md`](docs/privacy.md)); the browser's

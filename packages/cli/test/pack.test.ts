@@ -10,7 +10,7 @@ import { scriptRuntime, type WireDone } from '../../core/src/script/runtime.ts'
 import { ask, fakeScope, frame, init } from '../../core/test/script-helpers.ts'
 import { run } from '../src/cli.ts'
 import { EXIT } from '../src/command.ts'
-import { packFolder, PackSourceError, RUN_NODE_FLAGS } from '../src/pack.ts'
+import { mayBundle, packFolder, PackSourceError, RUN_NODE_FLAGS } from '../src/pack.ts'
 import { zipSource } from '../src/source.ts'
 import { validatePackage } from '../src/validate.ts'
 import { readZipEntries, readZipEntry, writeZip } from '../src/zip.ts'
@@ -331,6 +331,91 @@ describe('ouaf pack: folder contents', () => {
     const dir = await folder({})
     await symlink(join(outside, 'm.json'), join(dir, 'manifest.json'))
     expect((await packFolder(dir)).report.errors.map((e) => e.code)).toEqual(['symlink'])
+  })
+})
+
+describe('ouaf pack: imports stay in the filter folder (#224)', () => {
+  const SECRET = 'do-not-pack-me'
+  /** A filter folder `<temp>/filter` next to `<temp>/secret/` (a JSON and a text file). */
+  async function beside(files: Record<string, string>): Promise<{ dir: string; secret: string }> {
+    const dir = await folder(files)
+    const secret = join(dir, '..', 'secret')
+    await mkdir(secret)
+    await writeFile(join(secret, 'creds.json'), JSON.stringify({ token: SECRET }))
+    await writeFile(join(secret, 'notes.txt'), SECRET)
+    return { dir, secret }
+  }
+  const outside = (result: Awaited<ReturnType<typeof packFolder>>) =>
+    result.report.errors.filter((e) => e.code === 'import-outside').map((e) => [e.file, e.line, e.column])
+
+  it('refuses a relative "..", an absolute path, a link in the folder and a dynamic import, at their line', async () => {
+    const { dir, secret } = await beside({})
+    await symlink(join(secret, 'creds.json'), join(dir, 'link.json'))
+    await writeFile(join(dir, 'filter.js'), [
+      `import { token } from '../secret/creds.json'`,
+      `import notes from ${JSON.stringify(join(secret, 'notes.txt'))}`,
+      `import linked from './link.json'`,
+      `${filterJs()}`.replace('layers: []', `layers: [], description: token + notes + linked.token, setup() { void import('../secret/creds.json') }`),
+    ].join('\n'))
+    const result = await packFolder(dir)
+    expect(result.zip).toBeUndefined()
+    // One error per import (the dynamic one is the same file from the same module), sorted, and nothing else:
+    // the empty module that stands for a refused import does not add "missing export" errors.
+    expect(outside(result)).toEqual([['filter.js', 1, 23], ['filter.js', 2, 19], ['filter.js', 3, 20]])
+    expect(result.report.errors).toHaveLength(3)
+    expect(result.report.errors[0]!.message).toBe(`"../secret/creds.json" resolves outside the filter folder (../secret/creds.json): ouaf pack only bundles the folder's files and npm packages.`)
+    expect(result.report.errors[2]!.message).toContain('(../secret/creds.json)')
+    // The files are not read into anything: the code never ran.
+    expect(JSON.stringify(result.report)).not.toContain(SECRET)
+  })
+
+  it('refuses an import from a module of the folder, and an entry that links outside', async () => {
+    const { dir } = await beside({ 'filter.js': `import { x } from './lib/util.js'\n${filterJs()}`, 'lib/util.js': `export { token as x } from '../../secret/creds.json'\n` })
+    expect(outside(await packFolder(dir))).toEqual([['lib/util.js', 1, 28]])
+
+    const { dir: linked, secret } = await beside({})
+    await writeFile(join(secret, 'filter.js'), filterJs())
+    await symlink(join(secret, 'filter.js'), join(linked, 'filter.js'))
+    const entry = await packFolder(linked)
+    expect(entry.report.errors.map((e) => [e.code, e.file])).toEqual([['import-outside', 'filter.js']])
+  })
+
+  it('bundles npm packages of the folder or of a parent folder, not a package linked outside', async () => {
+    const root = await temp()
+    const dir = join(root, 'filters', 'mine')
+    const pkg = async (base: string, name: string, code: string) => {
+      await mkdir(join(base, 'node_modules', name), { recursive: true })
+      await writeFile(join(base, 'node_modules', name, 'package.json'), JSON.stringify({ name, main: 'index.js' }))
+      await writeFile(join(base, 'node_modules', name, 'index.js'), code)
+    }
+    await pkg(dir, 'near', `export const near = 'n'\n`)
+    await pkg(root, 'far', `export const far = 'f'\n`)
+    const elsewhere = await temp()
+    await writeFile(join(elsewhere, 'index.js'), `export const linked = 'l'\n`)
+    await writeFile(join(elsewhere, 'package.json'), JSON.stringify({ name: 'linked', main: 'index.js' }))
+    await symlink(elsewhere, join(root, 'node_modules', 'linked'))
+    const source = (imports: string) => `${imports}\n${filterJs()}`.replace('layers: []', `layers: [], setup(f) { f.state.s = [near, far] }`)
+    await writeFile(join(dir, 'filter.js'), source(`import { near } from 'near'\nimport { far } from 'far'`))
+    const ok = await packFolder(dir)
+    expect(ok.report.errors).toEqual([])
+    expect(unzip(ok.zip!)['script.js']).toContain(`"f"`)
+    // The folder given through a link (on the command line, it is followed): the same files, the same archive.
+    await symlink(dir, join(root, 'via'))
+    const via = await packFolder(join(root, 'via'))
+    expect(via.report.errors).toEqual([])
+    expect(Buffer.from(via.zip!).equals(Buffer.from(ok.zip!))).toBe(true)
+
+    await writeFile(join(dir, 'filter.js'), source(`import { near } from 'near'\nimport { far } from 'far'\nimport { linked } from 'linked'`))
+    expect(outside(await packFolder(dir))).toEqual([['filter.js', 3, 24]])
+  })
+
+  it('mayBundle: the folder, and node_modules where Node looks for packages', () => {
+    const root = join('/', 'w', 'filters', 'mine')
+    const yes = ['mine/filter.js', 'mine/lib/a.js', 'mine/node_modules/a/i.js', 'node_modules/a/i.js', '../node_modules/@s/a/i.js', '../../../node_modules/a/i.js']
+    const no = ['../other/filter.js', '../mine-too/a.js', '../node_modules/.cache/a.js', '../node_modules/.package-lock.json', '../other/node_modules/a/i.js', '../../etc/node_modules']
+    const at = (path: string) => join('/', 'w', 'filters', path)
+    for (const path of yes) expect(mayBundle(root, at(path)), path).toBe(true)
+    for (const path of no) expect(mayBundle(root, at(path)), path).toBe(false)
   })
 })
 
