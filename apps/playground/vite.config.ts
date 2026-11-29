@@ -1,5 +1,5 @@
 import { execSync } from 'node:child_process'
-import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { createReadStream, existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, extname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -97,10 +97,24 @@ const CONTENT_TYPES: Record<string, string> = {
   '.ouaf': 'application/zip',
 }
 
+/**
+ * `name` under `dir` when it is a regular file reached without a symbolic link (#227): the server listens on the LAN,
+ * and a link in a cloned filter (`assets/a.png` → `~/.ssh/id_ed25519`) would serve what it points to. The CLI refuses
+ * links in packages the same way (spec §3).
+ */
+function regularFile(dir: string, name: string): string | undefined {
+  try {
+    const file = join(realpathSync(dir), ...name.split('/'))
+    return realpathSync(file) === file && statSync(file).isFile() ? file : undefined
+  } catch {
+    return undefined
+  }
+}
+
 function listFiles(dir: string, files: RegExp, nested = false): string[] {
   if (!existsSync(dir)) return []
-  if (!nested) return readdirSync(dir).filter((name) => files.test(name))
-  return (readdirSync(dir, { recursive: true }) as string[]).map((name) => name.split(sep).join('/')).filter((name) => files.test(name))
+  const names = nested ? (readdirSync(dir, { recursive: true }) as string[]).map((name) => name.split(sep).join('/')) : readdirSync(dir)
+  return names.filter((name) => files.test(name) && regularFile(dir, name) !== undefined)
 }
 
 /** A file name, or a relative path when `nested`, without `..` or anything unusual. */
@@ -130,9 +144,10 @@ function selfHostedAssets(): Plugin {
         for (const { prefix, dir, files, nested } of SELF_HOSTED) {
           if (!path.startsWith(base + prefix)) continue
           const name = decodeURIComponent(path.slice(base.length + prefix.length))
-          const file = join(dir, name)
-          // A plain 404 rather than Vite's SPA fallback (index.html), so a missing model fails clearly.
-          if (!(nested ? SAFE_PATH : SAFE_NAME).test(name) || !files.test(name) || !existsSync(file) || !statSync(file).isFile()) {
+          const file = (nested ? SAFE_PATH : SAFE_NAME).test(name) && files.test(name) ? regularFile(dir, name) : undefined
+          // A plain 404 rather than Vite's SPA fallback (index.html), so a missing model fails clearly. A symbolic link
+          // is not found either.
+          if (!file) {
             res.statusCode = 404
             res.end(`Not found: ${path}`)
             return
@@ -238,6 +253,10 @@ function devFilters(): Plugin {
   }
 }
 
+/** Hits the sink keeps, and the length of their URLs: about 2 MB at most. */
+const EVIL_SINK_MAX_HITS = 1000
+const EVIL_SINK_MAX_URL = 2048
+
 /**
  * The malicious filters' sink (#27, `e2e/evil.spec.ts`): records every request that reaches `/__evil__/…` (HTTP, or a
  * WebSocket upgrade) and answers it as a willing accomplice (200, any origin allowed), so a request that gets out of
@@ -246,11 +265,16 @@ function devFilters(): Plugin {
  */
 function evilSink(): Plugin {
   const hits: Array<{ method: string; url: string }> = []
+  // Any client of the LAN can feed the sink (#227): the last hits only, URLs cut (the tests' tokens come first).
+  const record = (method: string, url: string) => {
+    hits.push({ method, url: url.slice(0, EVIL_SINK_MAX_URL) })
+    if (hits.length > EVIL_SINK_MAX_HITS) hits.splice(0, hits.length - EVIL_SINK_MAX_HITS)
+  }
   return {
     name: 'ouaf-evil-sink',
     configureServer(server) {
       server.httpServer?.on('upgrade', (req) => {
-        if (req.url?.startsWith('/__evil__/')) hits.push({ method: 'UPGRADE', url: req.url })
+        if (req.url?.startsWith('/__evil__/')) record('UPGRADE', req.url)
       })
       server.middlewares.use((req, res, next) => {
         const url = req.url ?? ''
@@ -261,7 +285,7 @@ function evilSink(): Plugin {
           return
         }
         if (!url.startsWith('/__evil__/')) return next()
-        hits.push({ method: req.method ?? '', url })
+        record(req.method ?? '', url)
         res.setHeader('Access-Control-Allow-Origin', '*')
         res.setHeader('Content-Type', 'text/javascript')
         res.end('export default 1\n')
@@ -337,7 +361,14 @@ const HEADERS = { 'Content-Security-Policy': "connect-src 'self' ws: wss:" }
 export default defineConfig({
   define: { __OUAF_COMMIT__: JSON.stringify(commit()) },
   plugins: [basicSsl({ name: 'ouaf-playground' }), devFilters(), selfHostedAssets(), sandboxPage(), evilSink()],
-  server: { host: true, port: 5173, headers: HEADERS },
+  server: {
+    host: true,
+    port: 5173,
+    headers: HEADERS,
+    // What `/@fs/` may serve (#227): the playground, the packages it imports (`@ouaf/*`) and the dependencies, not
+    // the whole clone (Vite's default is the workspace root, untracked files included), since the server is on the LAN.
+    fs: { allow: [here, resolve(here, '../../packages'), resolve(here, '../../node_modules')] },
+  },
   preview: { host: true, port: 4173, headers: HEADERS },
   build: { target: 'es2023', rolldownOptions: { input: pages() } },
   // Module workers, as in dev (the #6 worker imports MediaPipe lazily, which a classic IIFE worker cannot split).
