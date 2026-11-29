@@ -173,7 +173,18 @@ test('an offline video opens from a URL, bytes, a buffer or a file, and says why
         offline: await attempt(() => OfflineVideoSource.open(clip, { fetch: () => Promise.reject(new TypeError('offline')) })),
       }
       source.dispose()
-      return out
+      // A browser that cannot decode the clip's codec, one whose check fails, and one without WebCodecs.
+      const check = VideoDecoder.isConfigSupported
+      VideoDecoder.isConfigSupported = async (config) => ({ supported: false, config })
+      const codec = await attempt(() => OfflineVideoSource.open(bytes))
+      VideoDecoder.isConfigSupported = () => Promise.reject(new TypeError('no'))
+      const checkFails = await attempt(() => OfflineVideoSource.open(bytes))
+      VideoDecoder.isConfigSupported = check
+      const decoder = Object.getOwnPropertyDescriptor(window, 'VideoDecoder')!
+      delete (window as { VideoDecoder?: unknown }).VideoDecoder
+      const noWebCodecs = await attempt(() => OfflineVideoSource.open(bytes))
+      Object.defineProperty(window, 'VideoDecoder', decoder)
+      return { ...out, codec, checkFails, noWebCodecs }
     },
     { attemptSource: ATTEMPT, clip: CLIP },
   )
@@ -189,6 +200,9 @@ test('an offline video opens from a URL, bytes, a buffer or a file, and says why
   expect(result.missing).toMatch(/^VideoFileError:.*HTTP 404/)
   expect(result.html).toMatch(/^VideoFileError:.*HTML page/)
   expect(result.offline).toMatch(/^VideoFileError:.*Cannot load .*offline/)
+  expect(result.codec).toMatch(/^VideoFileError:.*cannot decode the video codec of buffer \(avc1\./)
+  expect(result.checkFails).toMatch(/^VideoFileError:.*cannot decode the video codec/)
+  expect(result.noWebCodecs).toMatch(/^VideoFileError:.*no WebCodecs VideoDecoder/)
 })
 
 test('a script sandbox ignores messages that are not its own; one that cannot start stops its script only', async ({ page }) => {
