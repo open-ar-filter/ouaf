@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { TParams, TPresets } from '@ouaf/spec'
-import { ParamError, ParamStore, writeColor, type AssetFile, type AssetParamHooks, type ParamChange, type ReloadHooks, type ReloadRequest } from '../src/index.ts'
+import { ParamError } from '../src/params/errors.ts'
+import {
+  ParamStore, type AssetParamHooks, type ParamChange, type ReloadHooks, type ReloadRequest
+} from '../src/params/store.ts'
+import { writeColor, type AssetFile } from '../src/params/values.ts'
 
 const PARAMS: TParams = {
   size: { type: 'number', default: 1, min: 0.5, max: 2, step: 0.1, transition: 100 },

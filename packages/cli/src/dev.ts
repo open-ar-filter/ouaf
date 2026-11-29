@@ -56,6 +56,10 @@ function manifestNames(file: string): { id?: string; name?: string } {
   }
 }
 
+/**
+ * The filters of a folder, served to a dev page with hot reload (#36): lists them, packs source folders in memory,
+ * reports.
+ */
 export class DevFilters {
   /** The folder served (`filters/`), absolute. */
   readonly root: string

@@ -15,18 +15,21 @@ export const EASINGS = [
   'linear',
   ...(['Quad', 'Cubic', 'Back', 'Elastic', 'Bounce'] as const).flatMap((e) => [`in${e}`, `out${e}`, `inOut${e}`] as const),
 ] as const
+/** Easing of an animation (spec §12.4). */
 export type Easing = 'linear' | `${'in' | 'out' | 'inOut'}${'Quad' | 'Cubic' | 'Back' | 'Elastic' | 'Bounce'}`
+/** Easing of an animation that names none. */
 export const DEFAULT_EASING: Easing = 'inOutQuad'
 
 /** Data a script may receive (`script.uses`, spec §12.4); the registry describes each one. */
 export const SCRIPT_USES = ['face.pose', 'face.blendshapes', 'face.anchors', 'face.landmarks', 'pairs'] as const
+/** Data a script may receive (`script.uses`, spec §12.4). */
 export type ScriptUse = (typeof SCRIPT_USES)[number]
 /** `uses` when the `script` section omits it. */
 export const DEFAULT_SCRIPT_USES: readonly ScriptUse[] = ['face.pose', 'face.blendshapes']
 
 /** Limits of spec §12.4 and §12.7. */
 export const SCRIPT_LIMITS = {
-  /** A script that does not answer within this delay is stopped (`SCRIPT_STOPPED`). */
+  /** A script that does not answer within this delay is stopped (`script-stopped`). */
   watchdogMs: 1000,
   /** Maximum size of the data of one `f.emit()` message, in bytes. */
   emitMaxBytes: 64 * 1024,
@@ -38,6 +41,7 @@ export const SCRIPT_LIMITS = {
 
 type Vec2 = Static<typeof TVec2>
 type Vec3 = Static<typeof TVec3>
+/** Name of a blendshape a script reads (`face.blendshapes`), MediaPipe's names but `_neutral`. */
 export type Blendshape = Exclude<(typeof BLENDSHAPES)[number], '_neutral'>
 /** v1 face anchors (spec §5.3); plugins may add more. */
 export type FaceAnchor =
@@ -73,6 +77,7 @@ export interface PairData<FS = Record<string, unknown>> {
   readonly contact: boolean
 }
 
+/** What a script's `update(f, frame)` receives each frame (spec §12.4). */
 export interface Frame<FS = Record<string, unknown>> {
   /** Media time, in seconds. */
   readonly time: number
@@ -114,6 +119,7 @@ export interface SettableProps {
   [property: string]: unknown
 }
 
+/** Options of `LayerHandle.animate`. */
 export interface AnimateOptions {
   /** Milliseconds. */
   duration: number
@@ -124,6 +130,7 @@ export interface AnimateOptions {
   repeat?: number
 }
 
+/** A layer, as a script sees it (`f.layer(id)`): set or animate its properties (spec §12.4). */
 export interface LayerHandle {
   set(props: SettableProps): void
   /** A value is the target; `{ keyframes: [...] }` plays a list of values evenly spaced over `duration` (spec §12.4). */
@@ -134,12 +141,15 @@ export interface LayerHandle {
   invalidate(): void
 }
 
+/** A timer of the script (`f.after`, `f.every`), to cancel. */
 export interface Timer {
   cancel(): void
 }
 
+/** The value of a param, as a script reads it. */
 export type ParamValue = number | boolean | string | Vec2 | Vec3 | null
 
+/** What a script's functions receive as `f` (spec §12.4): layers, state, params, timers, messages. */
 export interface FilterApi<Ids extends string = string, S = Record<string, unknown>, FS = Record<string, unknown>> {
   /** Handle on a layer; with `face`, only that face's instance. */
   layer(id: Ids, face?: FaceData<FS>): LayerHandle
@@ -165,17 +175,21 @@ export interface FaceEventPayload<FS = Record<string, unknown>> {
   /** `wink` only. */
   readonly side?: 'left' | 'right'
 }
+/** Data of a pair event (`pairContact`…, spec §13): the two faces. */
 export interface PairEventPayload<FS = Record<string, unknown>> {
   readonly faces: readonly [FaceData<FS>, FaceData<FS>]
 }
+/** Data of the `paramChange` event: the param, its new and previous values. */
 export interface ParamChangePayload {
   readonly name: string
   readonly value: ParamValue
   readonly previous: ParamValue
 }
+/** Data of a `message:<name>` event: what the host sent. */
 export interface MessagePayload {
   readonly data: unknown
 }
+/** The data of the event `E` that a script's `on` handler receives. */
 export type EventPayload<E extends string, FS> = E extends 'paramChange'
   ? ParamChangePayload
   : E extends `message:${string}`

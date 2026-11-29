@@ -6,6 +6,7 @@
 import { Type, type Static, type TSchema } from 'typebox'
 import { AssetRef, Name } from './common.ts'
 
+/** Schema of a binding to a param (`{ "param": … }`, spec §8). */
 export const ParamBinding = Type.Object(
   { param: Name },
   { additionalProperties: false, description: 'Value of the named parameter, e.g. { "param": "color" }.' },
@@ -31,6 +32,7 @@ export const AssetBinding = Type.Object(
   },
 )
 
+/** Schema of a binding to face data (`{ "data": … }`, spec §8). */
 export const DataBinding = Type.Object(
   {
     bind: Type.String({
@@ -62,9 +64,13 @@ export function Bindable<T extends TSchema>(schema: T) {
   })
 }
 
+/** A binding to a param (`ParamBinding`). */
 export type TParamBinding = Static<typeof ParamBinding>
+/** A binding of a content property to an asset param (`AssetBinding`). */
 export type TAssetBinding = Static<typeof AssetBinding>
+/** A binding to face data (`DataBinding`). */
 export type TDataBinding = Static<typeof DataBinding>
+/** A binding of any kind (`Binding`). */
 export type TBinding = Static<typeof Binding>
 
 /** Type of the values of a data path (`DataPathDef.type`, spec §8). */

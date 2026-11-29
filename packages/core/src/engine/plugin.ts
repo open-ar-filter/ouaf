@@ -13,6 +13,10 @@ import type { AssetLoader } from './assets.ts'
 import type { FrameContext, LayerContext, LayerInstance, LayerTypeImpl } from './layer-type.ts'
 import type { Capability } from './governor.ts'
 
+/**
+ * A plugin (spec §14): its name and version, the vocabulary it adds to the format, and `setup`, which registers its
+ * implementations.
+ */
 export interface OuafPlugin {
   /** Plugin name, as filters list it in `requires.plugins` (`mood@^1`). Lowercase letters, digits and dashes. */
   readonly name: string
@@ -26,6 +30,7 @@ export interface OuafPlugin {
   setup?(api: PluginApi): void
 }
 
+/** What a plugin's `setup` receives: the engine version, and the `register…` functions of each extension point. */
 export interface PluginApi {
   /** Version of the engine the plugin is installed on. */
   readonly engineVersion: string
@@ -143,6 +148,7 @@ export interface BackendInfo {
   readonly measuredMs?: Readonly<Record<string, number>>
 }
 
+/** A face tracker, registered by a plugin (`PluginApi.registerTracker`): creates the `FrameTracker` the engine runs. */
 export interface FaceTrackerImpl {
   /** Identifier, for stats and errors (`litert`, `mediapipe`). */
   readonly id: string
@@ -155,6 +161,10 @@ export interface FaceTrackerImpl {
   create(config: TrackerConfig, env: TrackerEnv): Promise<FrameTracker>
 }
 
+/**
+ * What a tracker gets from the engine when it is created: where the models are served, warnings, the backend forced by
+ * the host.
+ */
 export interface TrackerEnv {
   readonly assetsBaseUrl: string
   warn(message: string, cause?: unknown): void
@@ -200,6 +210,7 @@ export interface EventSourceImpl {
   create(options: { readonly tuning: Readonly<Record<string, { threshold?: number; minDurationMs?: number }>> }): EventSource
 }
 
+/** An instance of `EventSourceImpl`: emits its events from each frame's data. */
 export interface EventSource {
   update(frame: FrameContext, emit: (name: string, payload?: unknown) => void): void
   dispose(): void

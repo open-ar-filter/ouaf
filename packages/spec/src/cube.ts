@@ -13,9 +13,12 @@
  * from 2 to 65536.
  */
 
+/** Largest `LUT_3D_SIZE` the parser accepts. */
 export const MAX_LUT_3D_SIZE = 256
+/** Largest `LUT_1D_SIZE` the parser accepts. */
 export const MAX_LUT_1D_SIZE = 65536
 
+/** A LUT parsed from a `.cube` file (`parseCube`). */
 export interface CubeLut {
   title: string | undefined
   /** `3`: LUT_3D_SIZE (a size³ grid), `1`: LUT_1D_SIZE (three curves). */

@@ -6,6 +6,7 @@
  */
 import { IMAGE_MAX_SIDE, sniff } from './media.ts'
 
+/** Code of a problem `checkGltf` finds in a glTF or GLB model. */
 export type GltfProblemCode =
   /** A GLB whose container version is not 2. */
   | 'glb-version'

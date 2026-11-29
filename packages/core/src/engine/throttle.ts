@@ -13,6 +13,7 @@
 import type { FaceTrackerImpl, FrameTracker, OuafPlugin, TrackerConfig } from './plugin.ts'
 import { defaultFaceTracker } from './builtin.ts'
 
+/** A simulated tracking cost (`throttlePlugin`), to test the device adaptation on a fast machine. */
 export interface TrackingThrottle {
   /** Simulated time per result (ms) with every capability on; 0 or less: no throttling. Read on every frame. */
   ms: number

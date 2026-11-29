@@ -34,6 +34,7 @@ export interface FilterEvents extends Record<string, unknown> {
   [event: `filter:${string}`]: unknown
 }
 
+/** `filter.on('expression')`: a derived face event (spec §13) delivered to the filter, as its script receives it. */
 export interface ExpressionEventPayload {
   name: ExpressionEventName
   /** Stable id of the face (spec §5.4). */
@@ -42,6 +43,7 @@ export interface ExpressionEventPayload {
   side: EventSide | null
 }
 
+/** A filter added to the stack (`engine.addFilter`): its manifest, params, messages, events, position and state. */
 export interface FilterHandle {
   /** Unique per instance (the same filter can be added twice). */
   readonly key: number

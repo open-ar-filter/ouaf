@@ -6,6 +6,7 @@
  * fetched or bundled until a filter uses a resource, so the engine's bundle does not grow with them.
  */
 
+/** Prefix of a built-in resource reference in a manifest (`builtin:lut/noir`, spec §10.3). */
 export const BUILTIN_PREFIX = 'builtin:'
 
 /** A font face: register it with `new FontFace(family, \`url(${url})\`, { weight, style })`. */
@@ -27,6 +28,7 @@ export interface BuiltinLut {
   size: number
 }
 
+/** A built-in resource: a font or a LUT. */
 export type BuiltinAsset = BuiltinFont | BuiltinLut
 
 const font = (file: string, family: string, weight: number): BuiltinFont => ({

@@ -139,6 +139,10 @@ interface LayerInstanceBase {
   dispose(): void
 }
 
+/**
+ * A layer drawn as a full-screen pass (`background`, `face`, `warp`, `color` stages): reads the image so far, draws the
+ * next one.
+ */
 export interface PassLayer extends LayerInstanceBase {
   readonly kind: 'pass'
   /**
@@ -149,6 +153,7 @@ export interface PassLayer extends LayerInstanceBase {
   render(pass: PassContext): void
 }
 
+/** A layer drawn as three.js objects in the shared scene (`objects` and `overlay` stages). */
 export interface ObjectLayer extends LayerInstanceBase {
   readonly kind: 'object'
   /**
@@ -186,6 +191,7 @@ export interface ObjectPlacement {
   z: number
 }
 
+/** One layer of a filter, created by a `LayerTypeImpl`: a full-screen pass or a three.js object. */
 export type LayerInstance = PassLayer | ObjectLayer
 
 /** Implementation of a layer type, registered by a plugin (`PluginApi.registerLayerType`). */

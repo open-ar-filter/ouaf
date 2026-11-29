@@ -5,6 +5,7 @@
 import type { Issue, PackageProblemCode, ZipErrorCode } from '@ouaf/spec'
 import { ParamError, type ParamErrorCode } from '../params/errors.ts'
 
+/** Stable code of an `OuafError`, for translation or handling: one per kind of failure (kebab-case). */
 export type OuafErrorCode =
   | 'invalid-manifest'
   | 'incompatible-engine'
@@ -31,8 +32,9 @@ export type OuafErrorCode =
   /** A filter's script could not start (sandbox, `script.js`). */
   | 'script'
   /** A filter's script did not answer within 1 s and was stopped (spec §12.7); the rest of the filter keeps working. */
-  | 'SCRIPT_STOPPED'
+  | 'script-stopped'
 
+/** Base class of the engine's errors; `code` says which failure it is, the subclasses carry its details. */
 export class OuafError extends Error {
   override name = 'OuafError'
   readonly code: OuafErrorCode

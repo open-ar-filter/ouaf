@@ -10,6 +10,7 @@ import { basename, extname, join } from 'node:path'
 import { tail, ToolError, type Ffmpeg, type ProcessRunner } from './ffmpeg.ts'
 import { VIDEO_MAX } from './validate.ts'
 
+/** Defaults of `ouaf pack-alpha`: output size, frame rate, quality. */
 export const PACK_DEFAULTS = {
   /** Height of the output (px) at most; 720p is the mobile recommendation of spec §10.4. */
   maxHeight: 720,
@@ -21,6 +22,7 @@ export const PACK_DEFAULTS = {
   crf: 20,
 } as const
 
+/** Options of `packAlpha`. */
 export interface PackAlphaOptions {
   input: string
   output: string
@@ -52,6 +54,7 @@ export class PackError extends Error {
   }
 }
 
+/** What ffprobe reports of the input video. */
 export interface SourceInfo {
   /** ffprobe codec name: vp9, prores, hevc, png… */
   codec: string
@@ -66,6 +69,7 @@ export interface SourceInfo {
   decoder: string | undefined
 }
 
+/** What `plan` decides for a packed-alpha video: size, frame rate, encoding. */
 export interface PackPlan {
   /** Color half (px); the output is twice as wide. */
   width: number
@@ -76,6 +80,7 @@ export interface PackPlan {
   crf: number
 }
 
+/** What `packAlpha` returns: the input read, the output written, the plan. */
 export interface PackResult {
   input: string
   output: string

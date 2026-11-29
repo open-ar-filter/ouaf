@@ -4,7 +4,8 @@
  * applied in WebGL 2 to a test clip or the camera, side by side with the original.
  */
 import { BUILTIN_ASSETS, resolveBuiltin, type BuiltinFont, type BuiltinLut } from '@ouaf/builtins'
-import { lutTextureData, parseCube } from '@ouaf/core'
+import { lutTextureData } from '@ouaf/core/internal'
+import { parseCube } from '@ouaf/spec'
 
 const BASE = new URL('builtins/', document.baseURI)
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T

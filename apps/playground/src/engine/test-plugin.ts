@@ -12,7 +12,8 @@
  *   a fill-bound GPU's does, to test the adaptive rendering resolution (#34) on any machine.
  */
 import type { LayerContext, LayerDecl, ObjectLayer, OuafPlugin, PassLayer } from '@ouaf/core'
-import { FULLSCREEN_VERTEX, compileNumberBinding } from '@ouaf/core'
+import { FULLSCREEN_VERTEX } from '@ouaf/core'
+import { compileNumberBinding } from '@ouaf/core/internal'
 import { Bindable } from '@ouaf/spec'
 import { Type } from 'typebox'
 import { CircleGeometry, Color, GLSL3, Group, Matrix4, Mesh, MeshBasicMaterial, RawShaderMaterial, Vector4 } from 'three'

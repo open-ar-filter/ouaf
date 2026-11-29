@@ -1,14 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import {
-  FaceIdentityTracker,
-  FaceSmoother,
-  LANDMARK_COUNT,
-  LANDMARKS_STRIDE,
-  computeAnchorMatrix,
-  createFaceFrame,
-  liveAnchorPosition,
-  type FaceFrame,
-} from '../src/index.ts'
+import { FaceIdentityTracker } from '../src/anchoring/face-identity.ts'
+import { FaceSmoother } from '../src/anchoring/face-smoother.ts'
+import { LANDMARK_COUNT, LANDMARKS_STRIDE, createFaceFrame, type FaceFrame } from '../src/face.ts'
+import { computeAnchorMatrix } from '../src/anchoring/anchor-matrix.ts'
+import { liveAnchorPosition } from '../src/anchors.ts'
 import { BOXED_NUMBER, bytesPerCall } from './allocation.ts'
 import { noise, shiftFace, writeSyntheticFace, type SyntheticPose } from './synthetic-face.ts'
 

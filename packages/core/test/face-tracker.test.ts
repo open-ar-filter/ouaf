@@ -1,14 +1,9 @@
 import type { FaceLandmarkerOptions, FaceLandmarkerResult } from '@mediapipe/tasks-vision'
 import { describe, expect, it, vi } from 'vitest'
 import {
-  BLENDSHAPE_NAMES,
-  BLENDSHAPES_STRIDE,
-  LANDMARK_COUNT,
-  LANDMARKS_STRIDE,
-  MATRIX_STRIDE,
-  blendshapeIndex,
-  createFaceFrame,
-} from '../src/index.ts'
+  BLENDSHAPE_NAMES, BLENDSHAPES_STRIDE, LANDMARK_COUNT, LANDMARKS_STRIDE, MATRIX_STRIDE, blendshapeIndex,
+  createFaceFrame
+} from '../src/face.ts'
 import { createFaceTrackerWith, type Landmarker, type LandmarkerBackend } from '../src/face-tracker.ts'
 
 const WARMUP = { warmup: true } as unknown as TexImageSource

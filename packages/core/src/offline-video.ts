@@ -16,6 +16,7 @@ import { demuxMp4, demuxMp4Audio, Mp4Error, type Mp4AudioTrack, type Mp4VideoTra
 import type { Mp4WriterAudio } from './mp4-writer.ts'
 import { VideoFileError } from './video-source.ts'
 
+/** Options of `OfflineVideoSource.open`. */
 export interface OfflineVideoOptions {
   /**
    * Speed relative to real time: 1 (default) paces the frames at their own timestamps, 2 twice as fast, `Infinity`
@@ -54,6 +55,10 @@ export interface OfflineAudioInfo {
 /** Decoded frames kept ahead of the reader. Decoders have a small pool of output frames: do not hold many. */
 const MAX_AHEAD = 4
 
+/**
+ * A video file decoded frame by frame with WebCodecs, every frame rendered (file regime, spec §12.1): for exports and
+ * reproducible renders.
+ */
 export class OfflineVideoSource {
   /** URL or name of the file, for messages. */
   readonly label: string

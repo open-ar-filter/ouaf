@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CameraError, CameraSource, resolveMirror, toCameraError, videoConstraints } from '../src/index.ts'
+import { CameraError, CameraSource, resolveMirror, toCameraError, videoConstraints } from '../src/camera.ts'
 
 afterEach(() => {
   vi.unstubAllGlobals()

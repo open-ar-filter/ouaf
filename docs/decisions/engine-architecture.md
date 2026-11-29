@@ -24,6 +24,14 @@ const mp4 = await engine.export(clip, { onProgress }).done       // OfflineVideo
 engine.dispose()
 ```
 
+**Entry points** (#228): `@ouaf/core` exports, by name, what hosts and plugin authors use: the engine and its
+options and events, the errors, the sources, the filter sources and packages, the validator, the sandbox document, the
+plugin interfaces (layer types, trackers, loaders, sources, event sources) and the face data layout.
+`@ouaf/core/perf` holds the perf sessions and frame statistics (`docs/perf/`), `@ouaf/core/internal` the helpers of
+the playground and the CLI (the phase 0 `Renderer`, debug overlays, tuning); neither carries a compatibility promise.
+Each export is documented, and `test/public-api.test.ts` lists them: a new export fails it until it is listed. `VERSION`
+is the package version, read from `package.json`.
+
 Errors are typed and carry a stable `code` (`OuafError` and subclasses: `InvalidManifestError` with the validator
 issues, `IncompatibleEngineError`, `MissingPluginError`, `IncompatibleSourceError`, `AssetError`, `InvalidParamError`,
 `PackageError`).
@@ -264,7 +272,7 @@ filter is added to the stack, the engine starts a `ScriptHost` for it:
   `import()` calls in code. It implements `f`, timers in media time, events in order, per-face state.
 - **Host** (`host.ts`): one frame in flight; answers are applied at the start of the next rendered frame
   (`beginFrame`, before the layers update), frames are sent after rendering (`endFrame`); 1 s watchdog
-  (`OuafError('SCRIPT_STOPPED')`), re-armed instead when its timer fires more than 250 ms late (the main thread was
+  (`OuafError('script-stopped')`), re-armed instead when its timer fires more than 250 ms late (the main thread was
   busy, so the answer may be queued behind the timer); at activation it starts when the runtime says that the script
   starts (`started`), after the runtime has prepared the canvases and fonts (10 s bound before that); `f.emit`
   limits.

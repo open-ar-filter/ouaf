@@ -17,8 +17,10 @@
 /** GLSL types of the manifest's `uniforms` values (spec §11). */
 export type ShaderUniformType = 'float' | 'bool' | 'vec2' | 'vec3' | 'vec4'
 
+/** Stage a shader layer runs in (spec §11). */
 export type ShaderStage = 'background' | 'face' | 'post'
 
+/** Options of `wrapShader`. */
 export interface ShaderWrapOptions {
   stage: ShaderStage
   /** The engine's maximum number of faces (`OUAF_MAX_FACES`, spec §5.4). */
@@ -55,6 +57,7 @@ export interface ShaderUses {
  */
 export const SHADER_FACE_INPUTS = ['ouaf_faceMask', 'ouaf_faceCount', 'ouaf_faceSize'] as const
 
+/** An author's shader wrapped as the engine compiles it (`wrapShader`): source, line offset, inputs used. */
 export interface WrappedShader extends ShaderUses {
   /** The fragment shader, without the `#version 300 es` line (the first line of the program, added by the caller). */
   readonly fragment: string

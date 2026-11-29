@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { VideoFileError, VideoFileSource } from '../src/index.ts'
+import { VideoFileError, VideoFileSource } from '../src/video-source.ts'
 
 /** Minimal `<video>` double: `load()` fires `loadeddata`, or `error` with `failWith`. */
 function fakeVideo(failWith?: number) {

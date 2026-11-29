@@ -7,21 +7,12 @@
  * blendshapes, or the geometry while they are dropped) and those each source alone would fire.
  */
 import {
-  BLENDSHAPES_STRIDE,
-  DEFAULT_GOVERNOR_TUNING,
-  ExpressionEventDetector,
-  SIGNAL,
-  blendshapeSignals,
-  createSignals,
-  GeometrySignals,
-  type Engine,
-  type EngineStats,
-  type ExpressionEventPayload,
-  type ObjectLayer,
-  type OuafPlugin,
-  type PerformanceEvent,
-  type TrackingThrottle,
+  BLENDSHAPES_STRIDE, DEFAULT_GOVERNOR_TUNING, type Engine, type EngineStats, type ExpressionEventPayload,
+  type ObjectLayer, type OuafPlugin, type PerformanceEvent
 } from '@ouaf/core'
+import {
+  ExpressionEventDetector, SIGNAL, blendshapeSignals, createSignals, GeometrySignals, type TrackingThrottle
+} from '@ouaf/core/internal'
 import { Group } from 'three'
 
 const STYLE = `

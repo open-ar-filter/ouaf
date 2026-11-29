@@ -14,6 +14,7 @@ export interface VideoSource {
   dispose(): void
 }
 
+/** Options of `VideoFileSource.open`. */
 export interface VideoFileOptions {
   /** Loop the video. Default: true. */
   loop?: boolean

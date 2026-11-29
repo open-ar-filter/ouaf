@@ -39,6 +39,7 @@ export interface PackageEntryInfo {
   size: number
 }
 
+/** Code of a broken package rule (`PackageProblem.code`), shared by the validator and the engine. */
 export type PackageProblemCode =
   | 'duplicate-entry' | 'unsafe-path' | 'symlink' | 'not-a-file' | 'too-many-entries' | 'package-too-large'
 
@@ -61,6 +62,7 @@ export function inPackageLayout(path: string): boolean {
   return path === 'manifest.json' || path === 'script.js' || path.startsWith('assets/')
 }
 
+/** The entries of a package sorted by `checkPackageEntries`: files of the layout, files outside it, problems. */
 export interface PackageLayout<E extends PackageEntryInfo> {
   /** Regular files of the layout, each once, safe to read. */
   files: E[]
@@ -108,6 +110,7 @@ export function checkPackageEntries<E extends PackageEntryInfo>(entries: readonl
   return layout
 }
 
+/** What `checkPackageSize` checks: entries, unpacked size, archive size. */
 export interface PackageSize {
   /** Entries of the package (files, links and special files; not directory entries). */
   entries: number

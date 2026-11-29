@@ -5,7 +5,7 @@
  *
  * Node only; the page receives the parameter values and the rewritten packages.
  */
-import { checkParamValue, ParamError, type SelectOptions } from '@ouaf/core'
+import { checkParamValue, ParamError, type SelectOptions } from '@ouaf/core/internal'
 import { createRegistry, findEvent, type TManifest, type TParamDef } from '@ouaf/spec'
 import { readZipEntries, readZipEntry, writeZip } from '../zip.ts'
 import { SIGNAL_OF_EVENT } from './protocol.ts'

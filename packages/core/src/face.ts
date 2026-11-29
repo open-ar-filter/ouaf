@@ -65,8 +65,10 @@ export const BLENDSHAPE_NAMES = [
   'noseSneerRight',
 ] as const
 
+/** Name of a blendshape coefficient (MediaPipe's 52, in `BLENDSHAPE_NAMES` order). */
 export type BlendshapeName = (typeof BLENDSHAPE_NAMES)[number]
 
+/** Number of blendshape coefficients per face (`BLENDSHAPE_NAMES.length`). */
 export const BLENDSHAPE_COUNT = BLENDSHAPE_NAMES.length
 
 /** Floats per face in `FaceFrame.landmarks`: x, y, z for each landmark. */
@@ -76,6 +78,10 @@ export const BLENDSHAPES_STRIDE = BLENDSHAPE_COUNT
 /** Floats per face in `FaceFrame.matrices`: one 4×4 column-major matrix. */
 export const MATRIX_STRIDE = 16
 
+/**
+ * The faces of one video frame, in preallocated flat arrays (`maxFaces` slots, the first `count` valid): what a tracker
+ * writes and the layers read.
+ */
 export interface FaceFrame {
   /** Capacity: number of faces the arrays are sized for. */
   readonly maxFaces: number
@@ -101,6 +107,10 @@ export interface FaceFrame {
   readonly matrices: Float32Array
 }
 
+/**
+ * A `FaceFrame` with room for `maxFaces` faces, none tracked yet. Throws `RangeError` unless `maxFaces` is a positive
+ * integer.
+ */
 export function createFaceFrame(maxFaces: number): FaceFrame {
   if (!Number.isInteger(maxFaces) || maxFaces < 1) throw new RangeError(`maxFaces must be a positive integer, got ${maxFaces}`)
   return {

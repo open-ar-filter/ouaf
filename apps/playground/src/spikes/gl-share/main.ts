@@ -5,7 +5,9 @@
  * tints the background behind the person. Variants by URL (see `readOptions`), recorded with the playground
  * performance panel plus the spike's extra columns (docs/perf/session-format.md).
  */
-import { CameraError, CameraSource, FrameScheduler, createFrameSample, type Delegate } from '@ouaf/core'
+import { CameraError, CameraSource, type Delegate } from '@ouaf/core'
+import { FrameScheduler } from '@ouaf/core/internal'
+import { createFrameSample } from '@ouaf/core/perf'
 import { createPerf } from '../../perf.ts'
 import { resetTimings, type FrameTimings, type MaskPipeline, type SpikeOptions } from './pipeline.ts'
 import { describeContexts, installProbe, type ContextCounts } from './probe.ts'

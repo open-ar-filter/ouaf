@@ -2,7 +2,7 @@
  * The benchmark page's results (#39): the `ouaf-bench` document (`docs/perf/bench-format.md`), its statistics, its
  * Markdown table and the comparison with an earlier document.
  */
-import type { DeviceInfo } from '@ouaf/core'
+import type { DeviceInfo } from '@ouaf/core/perf'
 
 export const BENCH_FORMAT = 'ouaf-bench'
 export const BENCH_VERSION = 1

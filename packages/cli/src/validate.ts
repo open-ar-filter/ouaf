@@ -33,6 +33,7 @@ export const VIDEO_RECOMMENDED = { long: 1280, short: 720 }
 // ---------------------------------------------------------------------------------------------
 // Report
 
+/** An issue of a package: a manifest `Issue`, located in a file (with line and column when known). */
 export interface PackageIssue extends Issue {
   /**
    * File the issue is located in, relative to the package root: "manifest.json", "assets/glitch.frag"…
@@ -53,6 +54,7 @@ export interface SkippedCheck {
   reason: string
 }
 
+/** What `validatePackage` returns: errors, warnings, skipped checks and stats of a package. */
 export interface PackageReport {
   /** What was validated: the path given on the command line, or a label. */
   input: string
@@ -78,6 +80,7 @@ export interface PackageReport {
  */
 export const GLSL_MAX_FACES = [1, 16] as const
 
+/** Options of `validatePackage`: the plugins' vocabulary, the GLSL compiler. */
 export interface ValidateOptions {
   /** Vocabulary of loaded plugins (defaults to the built-in registry). */
   registry?: SpecRegistry

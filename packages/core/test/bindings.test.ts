@@ -1,26 +1,12 @@
 import type { ParamTypeName } from '@ouaf/spec'
 import { describe, expect, it } from 'vitest'
+import { BindingError, compileBinding, compileNumberBinding, isBinding } from '../src/bindings/compile.ts'
+import { BLENDSHAPES_STRIDE, blendshapeIndex, createFaceFrame, type FaceFrame } from '../src/face.ts'
+import { computeHeadPose, POSE_PITCH, POSE_ROLL, POSE_YAW, FaceBindingData } from '../src/bindings/face-data.ts'
 import {
-  BindingError,
-  BLENDSHAPES_STRIDE,
-  blendshapeIndex,
-  compileBinding,
-  compileNumberBinding,
-  computeHeadPose,
-  createFaceFrame,
-  POSE_PITCH,
-  POSE_ROLL,
-  POSE_YAW,
-  FaceBindingData,
-  isBinding,
-  NO_FACE,
-  ParamStore,
-  type BindingDataSource,
-  type BindingEnv,
-  type FaceFrame,
-  type NumberBinding,
-  type ParamsReader,
-} from '../src/index.ts'
+  NO_FACE, type BindingDataSource, type BindingEnv, type NumberBinding, type ParamsReader
+} from '../src/bindings/types.ts'
+import { ParamStore } from '../src/params/store.ts'
 import { bindingParams } from '../src/engine/filter.ts'
 import { bytesPerCall } from './allocation.ts'
 

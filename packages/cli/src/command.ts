@@ -13,6 +13,7 @@ export const EXIT = {
   USAGE: 2,
 } as const
 
+/** An exit code of the `ouaf` command (`EXIT`). */
 export type ExitCode = (typeof EXIT)[keyof typeof EXIT]
 
 /** Output streams, injected so commands can be tested without a process. */
@@ -21,6 +22,7 @@ export interface Io {
   err(text: string): void
 }
 
+/** A subcommand of `ouaf` (`validate`, `pack`…): its name, help and `run`. */
 export interface Command {
   name: string
   /** One line, for `ouaf --help`. */

@@ -22,6 +22,7 @@ export const SIGNAL_OF_EVENT = {
   kiss: 'mouthPucker',
 } as const
 
+/** A signal of the face whose peak `ouaf preview` reports (`jawOpen`, `mouthSmile`…). */
 export type PreviewSignal = (typeof SIGNAL_OF_EVENT)[keyof typeof SIGNAL_OF_EVENT]
 
 /** An event delivered to a filter of the stack (`handle.on('expression')`). */
@@ -45,6 +46,7 @@ export interface PreviewPeak {
   time: number
 }
 
+/** What the preview page renders: the filters, their params, the frames of one reference. */
 export interface PreviewJob {
   /** URLs of the packages (`.ouaf`) on the preview origin, bottom of the stack first. */
   filters: string[]
@@ -66,6 +68,7 @@ export interface PreviewTiming {
   max: number
 }
 
+/** A job the preview page rendered: the screenshot, perf, faces, events and signals. */
 export interface PreviewPageResult {
   /** The screenshot, PNG, base64. */
   png: string
@@ -123,6 +126,7 @@ export interface PreviewPageFailure {
   errors: string[]
 }
 
+/** What the preview page answers for a job: a result or a failure. */
 export type PreviewPageOutcome = ({ ok: true } & PreviewPageResult) | ({ ok: false } & PreviewPageFailure)
 
 declare global {

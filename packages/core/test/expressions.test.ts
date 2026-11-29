@@ -1,21 +1,13 @@
 import { createRegistry } from '@ouaf/spec'
 import { describe, expect, it } from 'vitest'
+import { BLENDSHAPES_STRIDE, blendshapeIndex, createFaceFrame } from '../src/face.ts'
 import {
-  BLENDSHAPES_STRIDE,
-  DEFAULT_EVENT_MIN_DURATION_MS,
-  DEFAULT_EVENT_THRESHOLDS,
-  EXPRESSION_EVENTS,
-  ExpressionEventDetector,
-  SIGNAL,
-  SIGNALS_STRIDE,
-  blendshapeIndex,
-  blendshapeSignals,
-  createFaceFrame,
-  createSignals,
-  readExpressionSignals,
-  type EventTuning,
-  type ExpressionEventDetectorOptions,
-} from '../src/index.ts'
+  DEFAULT_EVENT_MIN_DURATION_MS, DEFAULT_EVENT_THRESHOLDS, EXPRESSION_EVENTS, ExpressionEventDetector,
+  type EventTuning, type ExpressionEventDetectorOptions
+} from '../src/expressions/detector.ts'
+import {
+  SIGNAL, SIGNALS_STRIDE, blendshapeSignals, createSignals, readExpressionSignals
+} from '../src/expressions/signals.ts'
 import { bytesPerCall } from './allocation.ts'
 import { loadExpressionFixture, replayFixture, type RecordedEvent } from './expression-fixture.ts'
 

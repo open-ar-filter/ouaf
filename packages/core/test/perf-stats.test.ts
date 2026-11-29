@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { RollingStats, createDistribution, createFrameSample, percentileOfSorted, summarizeInto } from '../src/index.ts'
+import { RollingStats, createDistribution, percentileOfSorted, summarizeInto } from '../src/perf-stats.ts'
+import { createFrameSample } from '../src/stats.ts'
 
 /** Feeds `count` frames `stepMs` apart, starting at `start`. */
 function feed(stats: RollingStats, start: number, count: number, stepMs: number, fill: { trackingMs?: (i: number) => number } = {}) {

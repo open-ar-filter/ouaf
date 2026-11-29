@@ -13,7 +13,7 @@ npm workspaces monorepo, TypeScript only, Node >= 24.
 | Path | Content |
 |---|---|
 | `packages/spec` | `@ouaf/spec`: TypeBox schemas and validator of the Ouaf v1 manifest; `scripts/build-schema.ts` |
-| `packages/core` | `@ouaf/core`: the engine (camera, scheduler, face tracking, anchors, renderer, perf stats) |
+| `packages/core` | `@ouaf/core`: the engine (camera, scheduler, face tracking, anchors, renderer); `@ouaf/core/perf` (perf sessions, stats) and `@ouaf/core/internal` (the playground's and tools' helpers) |
 | `packages/cli` | `@ouaf/cli`: the `ouaf` command (`validate`, `pack`, `preview`, `pack-alpha`; one file per command in `src/commands/`) |
 | `packages/builtins` | `@ouaf/builtins`: built-in fonts and LUTs (`assets/`, credits in `assets/CREDITS.md`) and the `builtin:` resolver; `scripts/make.sh` rebuilds the fonts |
 | `apps/playground` | Vite dev app; `spikes/*.html` are extra pages for phase 0 spikes; `scripts/fetch-models.ts` |

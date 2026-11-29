@@ -15,6 +15,7 @@ import { parseAssignments, parseEventThresholds, TuningError } from '../preview/
 import type { PreviewEvent, PreviewPageResult } from '../preview/protocol.ts'
 import { formatReport, REPORT_FORMAT } from '../report.ts'
 
+/** What `createPreview` may replace (tests): the renderer, the environment. */
 export interface PreviewDeps {
   /** Renders (default: `previewFilters`, headless Chromium); replaced in tests. */
   preview?: (options: PreviewOptions) => Promise<PreviewResult>
@@ -105,6 +106,7 @@ const number = (name: string, value: string | undefined, check: (n: number) => b
   return n
 }
 
+/** The `preview` subcommand, with its dependencies injected. */
 export function createPreview(deps: PreviewDeps = {}): Command {
   const render = deps.preview ?? previewFilters
   const env = deps.env ?? process.env

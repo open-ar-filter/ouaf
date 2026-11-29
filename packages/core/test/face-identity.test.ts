@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { FaceIdentityTracker, LANDMARK_COUNT, LANDMARKS_STRIDE, createFaceFrame, type FaceFrame } from '../src/index.ts'
+import { FaceIdentityTracker } from '../src/anchoring/face-identity.ts'
+import { LANDMARK_COUNT, LANDMARKS_STRIDE, createFaceFrame, type FaceFrame } from '../src/face.ts'
 import { BOXED_NUMBER, bytesPerCall } from './allocation.ts'
 import { noise } from './synthetic-face.ts'
 

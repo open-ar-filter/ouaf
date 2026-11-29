@@ -29,6 +29,7 @@ export type PackageInput = Blob | ArrayBuffer | Uint8Array
 /** Bytes over an `ArrayBuffer` (not shared), as streams and `Blob` take them. */
 type Bytes = Uint8Array<ArrayBuffer>
 
+/** Options of `packageSource`. */
 export interface PackageSourceOptions {
   /** For messages: defaults to the file name of a `File`, else "package.ouaf". */
   label?: string

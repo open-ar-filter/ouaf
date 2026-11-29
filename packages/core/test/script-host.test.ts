@@ -265,7 +265,7 @@ describe('script host', () => {
     expect(s.errors).toEqual([])
     fire!()
     expect(s.errors).toHaveLength(1)
-    expect(s.errors[0]!.code).toBe('SCRIPT_STOPPED')
+    expect(s.errors[0]!.code).toBe('script-stopped')
     expect(s.conn().terminated).toBe(true)
     expect(s.host.state).toBe('stopped')
     expect(s.opacity()).toBe(0.5) // what the script set stays
@@ -293,7 +293,7 @@ describe('script host', () => {
     // Re-armed; this time it fires on time: the script is stopped.
     clock += 1000
     fire!()
-    expect(s.errors.map((e) => e.code)).toEqual(['SCRIPT_STOPPED'])
+    expect(s.errors.map((e) => e.code)).toEqual(['script-stopped'])
     expect(s.host.state).toBe('stopped')
   })
 
@@ -328,7 +328,7 @@ describe('script host', () => {
     const s = hostSetup('', { connect: async () => ({ port, terminate: () => {} }), now: () => 0, setTimeout: (fn, ms) => (timers.push([ms, fn]), 1), clearTimeout: () => {} })
     await s.host.start({}, 0)
     timers[0]![1]()
-    expect(s.errors.map((e) => [e.code, e.message])).toEqual([['SCRIPT_STOPPED', expect.stringMatching(/its sandbox was not ready within 10 s/)]])
+    expect(s.errors.map((e) => [e.code, e.message])).toEqual([['script-stopped', expect.stringMatching(/its sandbox was not ready within 10 s/)]])
   })
 
   it('sends a new seed with the next frame only, unfolds uniforms and routes play() to the layer', async () => {
@@ -773,7 +773,7 @@ describe('script host: answers, checked and applied (spec §12.4, §12.7)', () =
     }
     s.host.endFrame(0, s.source)
     expect(s.host.state).toBe('stopped')
-    expect(s.errors.map((e) => e.code)).toEqual(['SCRIPT_STOPPED'])
+    expect(s.errors.map((e) => e.code)).toEqual(['script-stopped'])
     expect(s.errors[0]!.message).toMatch(/the script was stopped: its frame data could not be sent \(DataCloneError: could not be cloned\)\. The rest of the filter keeps working/)
     expect(s.terminated()).toBe(1)
   })

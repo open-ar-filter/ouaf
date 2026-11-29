@@ -1,17 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
-  CANONICAL_ANCHOR_ORIGINS,
-  CANONICAL_EYE_DISTANCE,
-  LANDMARK_ANCHOR_NAMES,
-  LANDMARKS_STRIDE,
-  cameraToVideo,
-  computeAnchorMatrix,
-  createFaceFrame,
-  estimateFacePoses,
-  liveAnchorPosition,
-  mirrorMatrix,
-  type FaceAnchor,
-} from '../src/index.ts'
+  CANONICAL_ANCHOR_ORIGINS, CANONICAL_EYE_DISTANCE, computeAnchorMatrix, mirrorMatrix, type FaceAnchor
+} from '../src/anchoring/anchor-matrix.ts'
+import { LANDMARK_ANCHOR_NAMES, liveAnchorPosition } from '../src/anchors.ts'
+import { LANDMARKS_STRIDE, createFaceFrame } from '../src/face.ts'
+import { cameraToVideo, estimateFacePoses } from '../src/anchoring/face-pose.ts'
 import { bytesPerCall } from './allocation.ts'
 import { posePoint, poseRotation, writeSyntheticFace, type SyntheticPose } from './synthetic-face.ts'
 

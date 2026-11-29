@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { OneEuroBank } from '../src/index.ts'
+import { OneEuroBank } from '../src/anchoring/one-euro.ts'
 import { bytesPerCall } from './allocation.ts'
 import { noise } from './synthetic-face.ts'
 

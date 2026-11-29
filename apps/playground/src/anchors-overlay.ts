@@ -1,18 +1,8 @@
 import {
-  ANCHOR_DEFAULT_FOLLOW,
-  LANDMARK_ANCHOR_NAMES,
-  cameraToVideo,
-  clipToPixelX,
-  clipToPixelY,
-  computeAnchorMatrix,
-  computeVideoToClip,
-  createVideoToClip,
-  liveAnchorPosition,
-  videoToClipX,
-  videoToClipY,
-  type FaceFrame,
-  type FitMode,
-} from '@ouaf/core'
+  ANCHOR_DEFAULT_FOLLOW, LANDMARK_ANCHOR_NAMES, cameraToVideo, clipToPixelX, clipToPixelY, computeAnchorMatrix,
+  computeVideoToClip, createVideoToClip, liveAnchorPosition, videoToClipX, videoToClipY
+} from '@ouaf/core/internal'
+import { type FaceFrame, type FitMode } from '@ouaf/core'
 
 /**
  * Debug overlay for issues #10 and #13: draws every anchor of every face with its name, on a 2D canvas laid over

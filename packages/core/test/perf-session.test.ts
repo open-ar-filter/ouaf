@@ -1,13 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
-  PERF_SESSION_FORMAT,
-  PERF_SESSION_VERSION,
-  SessionRecorder,
-  createFrameSample,
-  stringifySession,
-  type PipelineInfo,
-  type SessionRecorderOptions,
-} from '../src/index.ts'
+  PERF_SESSION_FORMAT, PERF_SESSION_VERSION, SessionRecorder, stringifySession, type SessionRecorderOptions
+} from '../src/perf-session.ts'
+import { createFrameSample, type PipelineInfo } from '../src/stats.ts'
 
 const INFO: PipelineInfo = { delegate: undefined, videoWidth: 1280, videoHeight: 720, renderWidth: 640, renderHeight: 360, maxFaces: 2 }
 

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { BLENDSHAPE_COUNT, BLENDSHAPE_NAMES, LANDMARKS_STRIDE, MATRIX_STRIDE, blendshapeIndex, createFaceFrame } from '../src/index.ts'
+import {
+  BLENDSHAPE_COUNT, BLENDSHAPE_NAMES, LANDMARKS_STRIDE, MATRIX_STRIDE, blendshapeIndex, createFaceFrame
+} from '../src/face.ts'
 
 describe('FaceFrame', () => {
   it('has 52 blendshapes, _neutral first', () => {

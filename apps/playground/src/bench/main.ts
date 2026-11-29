@@ -10,7 +10,8 @@
  * spec §12.1 file regime) to a one-pixel `readPixels`, which waits for the GPU to finish it. Device adaptation is off,
  * so every case does the same work on every device. Scripts run in their Worker meanwhile, not on the timed path.
  */
-import { collectDeviceInfo, createEngine, OfflineVideoSource, VERSION, type Engine, type EngineStats } from '@ouaf/core'
+import { collectDeviceInfo } from '@ouaf/core/perf'
+import { createEngine, OfflineVideoSource, VERSION, type Engine, type EngineStats } from '@ouaf/core'
 import { loadDemos } from '../engine/demos.ts'
 import { playgroundPlugin } from '../engine/test-plugin.ts'
 import { BENCH_FORMAT, BENCH_VERSION, caseResult, change, markdown, parseReport, percent, type BenchCase, type BenchReport, type CaseResult } from './report.ts'

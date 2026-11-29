@@ -6,8 +6,13 @@
 import type { DataValueType } from './bindings.ts'
 import { BUILTIN_LAYERS, type LayerTypeDef } from './layers.ts'
 
+/**
+ * Status of a vocabulary entry: `stable`, or `reserved` (named by the format, not implemented yet: the validator
+ * warns).
+ */
 export type Status = 'stable' | 'reserved'
 
+/** An anchor of the vocabulary (spec §5), in the registry. */
 export interface AnchorDef {
   name: string
   subject: 'face' | 'screen' | string
@@ -16,6 +21,7 @@ export interface AnchorDef {
   status: Status
 }
 
+/** An event of the vocabulary (spec §13), in the registry. */
 export interface EventDef {
   /** Exact name, or a family prefix ending with ":" (e.g. "message:"). */
   name: string
@@ -30,6 +36,7 @@ export interface EventDef {
   face?: boolean
 }
 
+/** A data path bindings and scripts may read (spec §8), in the registry. */
 export interface DataPathDef {
   path: string
   type: DataValueType
@@ -44,11 +51,16 @@ export interface ScriptDataDef {
   default: boolean
 }
 
+/** A built-in resource (`builtin:<name>`, spec §10.3), in the registry. */
 export interface BuiltinDef {
   kind: 'font' | 'lut'
   description: string
 }
 
+/**
+ * The vocabulary the validator checks against: anchors, layer types, events, data paths, built-ins (`createRegistry`,
+ * plus plugins').
+ */
 export interface SpecRegistry {
   anchors: Map<string, AnchorDef>
   layers: Map<string, LayerTypeDef>
@@ -148,6 +160,7 @@ const SCRIPT_DATA: ScriptDataDef[] = [
   { name: 'pairs', description: 'Distance and contact between each pair of faces (frame.pairs).', default: false },
 ]
 
+/** The built-in resources of v1 (spec §10.3): name, kind and description. */
 export const BUILTINS: Array<[string, BuiltinDef['kind'], string]> = [
   ['font/sans', 'font', 'Sans-serif, regular.'],
   ['font/sans-bold', 'font', 'Sans-serif, bold (default for text layers).'],

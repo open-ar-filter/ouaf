@@ -39,11 +39,13 @@ export { RUN_TIMEOUT_MS, runFilter, SCRIPT_KEYS, type RunReply, type RunRequest 
 /** Source files of a filter, in lookup order. */
 export const FILTER_ENTRIES = ['filter.ts', 'filter.js'] as const
 
+/** Options of `packFolder`. */
 export interface FilterPackOptions extends ValidateOptions {
   /** Label of the output, for messages (the output path). */
   label?: string
 }
 
+/** What `packFolder` returns: the report, the archive when there is no error, its files. */
 export interface FilterPackResult {
   /** The validation report of the package; with `filter.js`, manifest issues point to it (JSON pointers). */
   report: PackageReport

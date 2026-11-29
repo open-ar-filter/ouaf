@@ -29,6 +29,7 @@ export interface VideoToClip {
   by: number
 }
 
+/** A `VideoToClip` set to the identity fit, to fill with `computeVideoToClip`. */
 export function createVideoToClip(): VideoToClip {
   return { ax: 2, bx: -1, ay: -2, by: 1 }
 }

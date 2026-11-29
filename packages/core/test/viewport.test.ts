@@ -1,17 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
-  clipToPixelX,
-  clipToPixelY,
-  computeVideoToClip,
-  createVideoToClip,
-  defaultLandmarkSize,
-  resolveRenderSize,
-  videoToClipX,
-  videoToClipY,
-  type FitMode,
-  type Size,
-  type VideoToClip,
-} from '../src/index.ts'
+  clipToPixelX, clipToPixelY, computeVideoToClip, createVideoToClip, resolveRenderSize, videoToClipX, videoToClipY,
+  type FitMode, type Size, type VideoToClip
+} from '../src/viewport.ts'
+import { defaultLandmarkSize } from '../src/renderer.ts'
 
 function map(vw: number, vh: number, tw: number, th: number, fit: FitMode, mirrored: boolean): VideoToClip {
   return computeVideoToClip(vw, vh, tw, th, fit, mirrored, createVideoToClip())

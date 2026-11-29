@@ -30,6 +30,7 @@ import { RESULT_FLOATS, type FromWorker, type ReadyMessage, type ResultMessage, 
 
 export type FrameTransfer = 'videoframe' | 'bitmap'
 
+/** Options of the LiteRT.js tracker (`createLiteRtFaceTracker`), to test its fallbacks. */
 export interface LiteRtTrackerOptions {
   /** Crops on WebGL2 (`gpu`, default, with a 2D-canvas fallback) or on a 2D canvas (`canvas`, to test the fallback). */
   crop?: Crop

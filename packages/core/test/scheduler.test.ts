@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FrameScheduler, type VideoFrameInfo } from '../src/index.ts'
+import { FrameScheduler, type VideoFrameInfo } from '../src/scheduler.ts'
 
 type Cb = (now: number, meta?: unknown) => void
 

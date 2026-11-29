@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { collectDeviceInfo } from '../src/index.ts'
+import { collectDeviceInfo } from '../src/device-info.ts'
 
 /** Fake WebGL context answering `getParameter` from a table. */
 function fakeGl(params: Record<number, unknown>, extensions: string[]) {

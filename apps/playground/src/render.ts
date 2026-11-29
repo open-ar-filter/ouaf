@@ -1,4 +1,5 @@
-import { Renderer, type FaceFrame, type FitMode, type VideoSource } from '@ouaf/core'
+import { Renderer } from '@ouaf/core/internal'
+import { type FaceFrame, type FitMode, type VideoSource } from '@ouaf/core'
 import { createAnchorsOverlay } from './anchors-overlay.ts'
 import { createSyntheticFace } from './debug-face.ts'
 

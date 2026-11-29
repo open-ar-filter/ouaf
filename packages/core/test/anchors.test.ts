@@ -1,13 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import {
-  ANCHOR_DEFAULT_FOLLOW,
-  LANDMARK_ANCHORS,
-  LANDMARK_ANCHOR_NAMES,
-  LANDMARK_COUNT,
-  LANDMARKS_STRIDE,
-  createFaceFrame,
-  liveAnchorPosition,
-} from '../src/index.ts'
+import { ANCHOR_DEFAULT_FOLLOW, LANDMARK_ANCHORS, LANDMARK_ANCHOR_NAMES, liveAnchorPosition } from '../src/anchors.ts'
+import { LANDMARK_COUNT, LANDMARKS_STRIDE, createFaceFrame } from '../src/face.ts'
 
 describe('anchor mapping', () => {
   it('uses valid landmark indices', () => {

@@ -1,4 +1,4 @@
-import { computeVideoToClip, createVideoToClip } from '@ouaf/core'
+import { computeVideoToClip, createVideoToClip } from '@ouaf/core/internal'
 import {
   BufferAttribute,
   BufferGeometry,

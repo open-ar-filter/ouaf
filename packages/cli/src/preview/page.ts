@@ -11,15 +11,8 @@
  * Browser code only: no Node API. Talks to Node through `window.ouafPreview` (`protocol.ts`).
  */
 import {
-  BLENDSHAPES_STRIDE,
-  OfflineVideoSource,
-  blendshapeIndex,
-  createDefaultFaceTracker,
-  createEngine,
-  type EngineStats,
-  type FaceFrame,
-  type FrameImage,
-  type OuafPlugin,
+  BLENDSHAPES_STRIDE, OfflineVideoSource, blendshapeIndex, createDefaultFaceTracker, createEngine, type EngineStats,
+  type FaceFrame, type FrameImage, type OuafPlugin
 } from '@ouaf/core'
 import type { PreviewEvent, PreviewJob, PreviewPageOutcome, PreviewPeak, PreviewSignal, PreviewTiming } from './protocol.ts'
 

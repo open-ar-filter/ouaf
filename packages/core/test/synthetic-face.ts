@@ -2,7 +2,9 @@
  * Synthetic faces for the anchoring tests: the canonical face model subset placed with a known pose and projected
  * with the face camera, written as MediaPipe-style landmarks. No image of anyone is involved.
  */
-import { CANONICAL_FACE, FACE_CAMERA_FOV_Y_DEG, LANDMARK_COUNT, LANDMARKS_STRIDE, type FaceFrame } from '../src/index.ts'
+import { CANONICAL_FACE } from '../src/anchoring/canonical-face.ts'
+import { FACE_CAMERA_FOV_Y_DEG } from '../src/anchoring/face-pose.ts'
+import { LANDMARK_COUNT, LANDMARKS_STRIDE, type FaceFrame } from '../src/face.ts'
 
 export interface SyntheticPose {
   /** Degrees: yaw around +y, pitch around +x, roll around +z (applied roll, then pitch, then yaw). */

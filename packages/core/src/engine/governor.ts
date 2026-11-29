@@ -30,8 +30,13 @@
 
 /** Optional capabilities (spec §16.2), in drop order. */
 export const CAPABILITIES = ['blendshapes', 'extraFaces', 'resolution'] as const
+/** An optional capability the engine drops when tracking is too slow (spec §16.2), in `CAPABILITIES` order. */
 export type Capability = (typeof CAPABILITIES)[number]
 
+/**
+ * State of `engine.on('performance')`: `ok`; `degraded`, optional capabilities dropped (spec §16.2); `unsupported`,
+ * tracking stays under its floor rate and the face filters are hidden (spec §16.3).
+ */
 export type PerformanceState = 'ok' | 'degraded' | 'unsupported'
 
 /** Floor of the tracking rate (spec §16.1). */
@@ -41,6 +46,10 @@ export const TRACKING_RESUME_HZ = 14
 /** Time below the floor before the filters are hidden (spec §16.3). */
 export const FLOOR_DELAY_MS = 3000
 
+/**
+ * Thresholds and delays of the device adaptation (spec §16): `EngineOptions.adaptation` overrides some of
+ * `DEFAULT_GOVERNOR_TUNING`.
+ */
 export interface GovernorTuning {
   floorHz: number
   resumeHz: number
@@ -71,6 +80,7 @@ export interface GovernorTuning {
   maxDelayMs: number
 }
 
+/** The device adaptation's default thresholds and delays (spec §16). */
 export const DEFAULT_GOVERNOR_TUNING: Readonly<GovernorTuning> = {
   floorHz: TRACKING_FLOOR_HZ,
   resumeHz: TRACKING_RESUME_HZ,

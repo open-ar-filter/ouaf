@@ -13,6 +13,7 @@
 /** How the texels are stored. */
 export type Ktx2Encoding = 'etc1s' | 'uastc' | 'rgba8' | 'other'
 
+/** What `readKtx2` reads from a KTX2 file's header: format, size, levels, encoding. */
 export interface Ktx2Info {
   readonly vkFormat: number
   readonly width: number
@@ -31,6 +32,7 @@ export interface Ktx2Info {
   readonly premultiplied: boolean
 }
 
+/** The 12 bytes a KTX2 file starts with. */
 export const KTX2_IDENTIFIER = [0xab, 0x4b, 0x54, 0x58, 0x20, 0x32, 0x30, 0xbb, 0x0d, 0x0a, 0x1a, 0x0a] as const
 /** Size of the fixed header, before the level index (bytes). */
 const HEADER = 80

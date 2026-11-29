@@ -11,6 +11,7 @@ import type { SpecRegistry } from './registry.ts'
 /** Major version of the format, stored in the manifest's `ouaf` field. */
 export const FORMAT_VERSION = '1'
 
+/** Schema of `requires`: what the filter needs from the engine (spec §4). */
 export const Requires = Type.Object(
   {
     face: Type.Optional(Type.Boolean({ description: 'Face tracking (478 landmarks, pose, and blendshapes when used).' })),
@@ -33,6 +34,7 @@ export const Requires = Type.Object(
   { additionalProperties: false, description: 'Required capabilities: the engine only loads these trackers.' },
 )
 
+/** Schema of an entry of `credits` (spec §4). */
 export const Credit = Type.Object(
   {
     what: Type.String({ minLength: 1, maxLength: 200, description: 'Credited item, e.g. "assets/hat.glb" or "Pirata font".' }),
@@ -43,6 +45,7 @@ export const Credit = Type.Object(
   { additionalProperties: false },
 )
 
+/** Schema of `events`: the filter's tuning of the expression events (spec §13). */
 export const EventOptions = Type.Record(
   Type.String(),
   Type.Object(
@@ -55,6 +58,7 @@ export const EventOptions = Type.Record(
   { description: 'Tuning of derived events, e.g. { "mouthOpen": { "threshold": 0.5 } }.' },
 )
 
+/** Schema of the `script` section, written by `ouaf pack` (spec §12.2). */
 export const ScriptInfo = Type.Object(
   {
     entry: Type.Literal('script.js'),
@@ -111,8 +115,11 @@ export function buildManifestSchema(reg: SpecRegistry) {
   return manifestSchema(Type.Union(layers, { 'x-discriminator': 'type' }))
 }
 
+/** `requires` (`Requires`). */
 export type TRequires = Static<typeof Requires>
+/** The `script` section (`ScriptInfo`). */
 export type TScriptInfo = Static<typeof ScriptInfo>
+/** A manifest as the validator accepts it, layers of any type, plugin ones included. */
 export type TManifest = Omit<Static<typeof ManifestEnvelope>, 'layers'> & {
   layers: Array<{ type: string; id?: string; [k: string]: unknown }>
 }

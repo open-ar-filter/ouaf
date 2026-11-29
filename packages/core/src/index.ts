@@ -1,38 +1,79 @@
-/** Version of the `@ouaf/core` package. */
-export const VERSION = '0.1.0'
+/**
+ * `@ouaf/core`, the Ouaf engine: what hosts and plugin authors use. Every export is listed by name and documented
+ * (`test/public-api.test.ts`); the tools' and the playground's helpers are in `@ouaf/core/perf` and
+ * `@ouaf/core/internal`, which carry no compatibility promise (#228).
+ */
 
-export * from './camera.ts'
-export * from './video-source.ts'
-export * from './offline-video.ts'
-export { demuxMp4, demuxMp4Audio, Mp4Error, type Mp4AudioTrack, type Mp4Sample, type Mp4VideoTrack } from './mp4.ts'
-export { Mp4Writer, type Mp4WriterAudio, type Mp4WriterAudioSample, type Mp4WriterTrack } from './mp4-writer.ts'
-export { isFrameImage, type FrameImage } from './frame-image.ts'
-export { SeededRandom, deriveSeed } from './random.ts'
-export * from './scheduler.ts'
-export * from './face.ts'
-export * from './anchors.ts'
-export * from './stats.ts'
-export { createFaceTracker, type FaceTrackerOptions, type WasmLoader } from './face-tracker.ts'
-export * from './face-frame-buffer.ts'
-export { createLiteRtFaceTracker, LiteRtFrameTracker, type FrameTransfer, type LiteRtTrackerOptions } from './litert/tracker.ts'
-export * from './viewport.ts'
-export * from './renderer.ts'
-export * from './perf-stats.ts'
-export * from './perf-session.ts'
-export * from './device-info.ts'
+// Version
+export { VERSION } from './version.ts'
+export { ENGINE_VERSION } from './engine/engine.ts'
 
-// The engine validates every manifest before loading it; expose the same validator to hosts.
+// The engine (docs/decisions/engine-architecture.md)
+export {
+  createEngine, Engine, type EngineOptions, type EngineEvents, type EngineStats, type EngineWarning,
+  type PerformanceEvent, type FilterEvent, type FilterInput, type FilterSpec, type SourceInput, type SourceOptions,
+  type SourceRegime, type SourceEndEvent, type ExportOptions, type ExportProgress, type VideoExport
+} from './engine/engine.ts'
+export {
+  type PerformanceState, type Capability, type GovernorTuning, DEFAULT_GOVERNOR_TUNING
+} from './engine/governor.ts'
+export { type VideoEncodingOptions } from './engine/frame-encoder.ts'
+export { type SnapshotOptions, type RecordOptions, type Recording, type OutputStreamOptions } from './engine/outputs.ts'
+export { type ResolutionTuning, DEFAULT_RESOLUTION_TUNING } from './engine/resolution-governor.ts'
+export { type FitMode } from './viewport.ts'
+
+// Filters and their params
+export { type FilterHandle, type FilterEvents, type ExpressionEventPayload } from './engine/filter.ts'
+export { type ParamValue, type AssetFile } from './params/values.ts'
+export { type ParamChange } from './params/store.ts'
+
+// Errors
+export {
+  OuafError, type OuafErrorCode, AssetError, GpuContextLostError, GpuStalledError, IncompatibleEngineError,
+  IncompatibleSourceError, InvalidManifestError, InvalidParamError, MissingPluginError, PackageError,
+  type PackageErrorReason, ShaderCompileError, type ShaderErrorDetail
+} from './engine/errors.ts'
+export { type ParamErrorCode } from './params/errors.ts'
+
+// Sources
+export { CameraSource, type CameraOptions, type FacingMode, CameraError, type CameraErrorCode } from './camera.ts'
+export { VideoFileSource, type VideoFileOptions, VideoFileError, type VideoSource } from './video-source.ts'
+export {
+  OfflineVideoSource, type OfflineVideoOptions, type OfflineFrame, type OfflineAudioInfo
+} from './offline-video.ts'
+export { Mp4Error } from './mp4.ts'
+export { type FrameImage } from './frame-image.ts'
+
+// Filter sources and packages
+export { type FilterSource, memorySource, type MemorySourceInit, urlSource } from './engine/assets.ts'
+export {
+  packageSource, type PackageSourceOptions, type PackageInput, fetchPackage, isPackageUrl
+} from './engine/package.ts'
+
+// Validation: the validator the engine runs on every manifest (@ouaf/spec)
 export { validateManifest, formatIssues, type Issue } from '@ouaf/spec'
 
-// Engine (#11, #12, #17)
-export * from './engine/index.ts'
-export * from './params/index.ts'
-export * from './bindings/index.ts'
-export * from './anchoring/index.ts'
-export * from './expressions/index.ts'
+// The script sandbox on a site of its own (SECURITY.md)
+export { sandboxDocument, SANDBOX_HEADERS } from './script/sandbox-document.ts'
 
-// Layer types (#19–#25), each a built-in plugin
-export * from './layers/color/index.ts'
-export * from './layers/shader/index.ts'
-export * from './layers/sticker/index.ts'
-export * from './layers/model/index.ts'
+// Plugins (spec §14)
+export {
+  type OuafPlugin, type PluginApi, type FaceTrackerImpl, type FrameTracker, type TrackerConfig, type TrackerEnv,
+  type BackendInfo, type SourceImpl, type LandmarkModifier, type RenderPassImpl, type EventSource, type EventSourceImpl
+} from './engine/plugin.ts'
+export { builtinPlugins, createDefaultFaceTracker, type DefaultFaceTrackerOptions } from './engine/builtin.ts'
+export {
+  type LayerTypeImpl, type LayerDecl, type LayerInstance, type PassLayer, type ObjectLayer, type ObjectPlacement,
+  type LayerContext, type FrameContext, type PassContext, type ObjectsView, type HostAssetReader
+} from './engine/layer-type.ts'
+export { type AssetLoader, type AssetRequest, type LoaderKind, type LoadedAssets } from './engine/assets.ts'
+export { type ParamReader } from './params/store.ts'
+export { type BindingEnv } from './bindings/types.ts'
+export { type AnchorProvider } from './engine/anchor-provider.ts'
+export { FULLSCREEN_VERTEX } from './engine/compositor.ts'
+
+// Face data
+export {
+  type FaceFrame, createFaceFrame, type TrackerInput, type Delegate, LANDMARK_COUNT, LANDMARKS_STRIDE,
+  BLENDSHAPE_COUNT, BLENDSHAPE_NAMES, type BlendshapeName, blendshapeIndex, BLENDSHAPES_STRIDE, MATRIX_STRIDE
+} from './face.ts'

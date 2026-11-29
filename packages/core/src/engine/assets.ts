@@ -14,6 +14,10 @@ import { kindFromPath } from '@ouaf/spec'
 import type { WebGLRenderer } from 'three'
 import { AssetError, OuafError } from './errors.ts'
 
+/**
+ * Where a filter's manifest and files come from: a folder URL, a package, memory (`memorySource`, `urlSource`,
+ * `packageSource`) or the host's own.
+ */
 export interface FilterSource {
   /** URL or label, for messages. */
   readonly label: string
@@ -61,6 +65,7 @@ export function urlSource(url: string | URL, fetchImpl: typeof fetch = fetch): F
   }
 }
 
+/** What `memorySource` makes a filter from: a manifest object and its files. */
 export interface MemorySourceInit {
   manifest: unknown
   /** Package files by path (`assets/hat.png`). */
@@ -110,6 +115,10 @@ export interface AssetRequest {
   readonly signal: AbortSignal
 }
 
+/**
+ * Loads the assets of some kinds (`kinds`) for the layers, registered by the plugin that owns the format
+ * (`PluginApi.registerAssetLoader`).
+ */
 export interface AssetLoader<T = unknown> {
   readonly kinds: readonly LoaderKind[]
   load(request: AssetRequest): Promise<T>

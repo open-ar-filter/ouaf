@@ -43,6 +43,7 @@ const FACE_MODEL = 'face_landmarker.task'
 export { BrowserSetupError as PreviewSetupError } from './browser.ts'
 export { CHROMIUM_ARGS } from './browser.ts'
 
+/** A filter of `previewFilters`: its validation report, and its package when it is valid. */
 export interface PreviewFilter {
   /** What the user passed. */
   input: string
@@ -58,6 +59,7 @@ export interface PreviewFilter {
   thresholds?: Record<string, number>
 }
 
+/** A reference rendered: where its screenshot was written, and what the page measured. */
 export interface PreviewShot extends Omit<PreviewPageResult, 'png'> {
   ok: true
   reference: string
@@ -65,6 +67,7 @@ export interface PreviewShot extends Omit<PreviewPageResult, 'png'> {
   screenshot: string
 }
 
+/** A reference that could not be rendered: the error, and what the engine reported. */
 export interface PreviewShotFailure {
   ok: false
   reference: string
@@ -73,6 +76,7 @@ export interface PreviewShotFailure {
   errors: string[]
 }
 
+/** Options of `previewFilters`. */
 export interface PreviewOptions {
   /** Filter folders or `.ouaf` files, bottom of the stack first. */
   filters: string[]
@@ -95,6 +99,7 @@ export interface PreviewOptions {
   onReference?: (reference: Reference, index: number) => void
 }
 
+/** What `previewFilters` returns: the filters, one shot per reference, the Chromium version. */
 export interface PreviewResult {
   /** The filters rendered, with their validation reports. */
   filters: PreviewFilter[]

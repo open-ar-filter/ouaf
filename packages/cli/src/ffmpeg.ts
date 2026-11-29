@@ -5,6 +5,7 @@
 import { spawn } from 'node:child_process'
 import { basename } from 'node:path'
 
+/** What a `ProcessRunner` returns: exit code and outputs. */
 export interface ProcessResult {
   /** Exit code, or null when the process was killed by a signal. */
   code: number | null
@@ -21,6 +22,7 @@ export type ProcessRunner = (command: string, args: string[]) => Promise<Process
 /** Output kept per stream: ffmpeg can log a lot, only the end of stderr is shown on failure. */
 const MAX_OUTPUT = 1 << 20
 
+/** The `ProcessRunner` of the command: runs a child process and collects its outputs. */
 export const spawnRunner: ProcessRunner = (command, args) =>
   new Promise((resolve, reject) => {
     const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
@@ -43,6 +45,7 @@ export class ToolError extends Error {
   }
 }
 
+/** How to install ffmpeg, per platform: the hint of a missing ffmpeg. */
 export const INSTALL_HINT = `Install ffmpeg (built with libx264), then run the command again:
   macOS          brew install ffmpeg
   Debian/Ubuntu  sudo apt install ffmpeg
@@ -50,6 +53,7 @@ export const INSTALL_HINT = `Install ffmpeg (built with libx264), then run the c
   Windows        winget install ffmpeg
 or point to the binary with --ffmpeg <path> (or the OUAF_FFMPEG environment variable).`
 
+/** The ffmpeg and ffprobe executables `findFfmpeg` found, with their version. */
 export interface Ffmpeg {
   ffmpeg: string
   ffprobe: string

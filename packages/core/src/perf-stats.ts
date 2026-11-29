@@ -9,6 +9,7 @@ export interface Distribution {
   max: number
 }
 
+/** A `Distribution` without samples (every field NaN), to fill with `summarizeInto`. */
 export function createDistribution(): Distribution {
   return { mean: NaN, p50: NaN, p95: NaN, max: NaN }
 }
@@ -59,6 +60,7 @@ export interface RollingSnapshot {
   faces: number
 }
 
+/** A `RollingSnapshot` without samples, to pass to `RollingStats.snapshot`. */
 export function createRollingSnapshot(): RollingSnapshot {
   return {
     samples: 0,
@@ -70,6 +72,7 @@ export function createRollingSnapshot(): RollingSnapshot {
   }
 }
 
+/** Options of `RollingStats`. */
 export interface RollingStatsOptions {
   /** Length of the window (ms). Default: 2000. */
   windowMs?: number

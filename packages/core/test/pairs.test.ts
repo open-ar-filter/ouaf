@@ -1,6 +1,7 @@
 import { Matrix4, PerspectiveCamera } from 'three'
 import { describe, expect, it } from 'vitest'
-import { createFaceFrame, estimateFacePoses } from '../src/index.ts'
+import { createFaceFrame } from '../src/face.ts'
+import { estimateFacePoses } from '../src/anchoring/face-pose.ts'
 import { FACE_UNIT_CM, FaceAnchors, TRACKER_FOV_Y } from '../src/engine/anchor-provider.ts'
 import { DEFAULT_PAIR_GRACE_MS, DEFAULT_PAIR_SEPARATE_MS, PAIR_GAP_LIMIT, PAIR_HYSTERESIS, PairContacts, PairGeometry } from '../src/expressions/pairs.ts'
 import type { VideoToClip } from '../src/viewport.ts'
