@@ -74,7 +74,7 @@ export function gltfChunks(bytes: Uint8Array): { json: Uint8Array; bin: Uint8Arr
 }
 
 /** Bytes of a `data:` URI (base64 or percent-encoded). Throws when it cannot be decoded. */
-function dataUri(uri: string): Uint8Array {
+export function decodeDataUri(uri: string): Uint8Array {
   const comma = uri.indexOf(',')
   const body = uri.slice(comma + 1)
   if (/;base64$/i.test(uri.slice(0, comma))) return Uint8Array.from(atob(body), (c) => c.charCodeAt(0))
@@ -126,7 +126,7 @@ export function gltfProblems(bytes: Uint8Array): GltfProblem[] {
   const decode = (uri: string, where: string): Uint8Array | undefined => {
     if (!uri.startsWith('data:')) return undefined // external: reported above
     try {
-      return dataUri(uri)
+      return decodeDataUri(uri)
     } catch {
       problems.push({ code: 'gltf-data-uri', where, message: `the data: URI of ${where} cannot be decoded` })
       return undefined

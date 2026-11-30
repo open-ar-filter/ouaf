@@ -9,6 +9,9 @@
  * - `blue-meshopt.glb`: meshopt compression (`EXT_meshopt_compression`).
  * - `lift.glb`: yellow, with two animations: `lift` (moves up 2 units and back, 2 s) and `spin` (a turn around z, 1 s);
  *   also in `model/assets/`.
+ * - `textured.glb`: unlit, with a 4 × 4 PNG base color texture (nearest filtering) on every face: the top half cyan,
+ *   the bottom half orange, so the colors and the orientation of the image can be checked (#249).
+ * - `textured.gltf`: the same cube as a `.gltf`, its buffer and its image embedded as `data:` URIs.
  *
  * The encoders are not dependencies of the project; install them anywhere and point `ENCODERS` at that folder:
  *
@@ -16,6 +19,7 @@
  *   ENCODERS=/tmp/ouaf-encoders node filters/fixtures/make-model-assets.ts
  */
 import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs'
+import { crc32, deflateSync } from 'node:zlib'
 import { createRequire } from 'node:module'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -108,7 +112,7 @@ class Gltf {
   }
 
   floats(data: Float32Array, type: string, extra: object = {}): number {
-    const n = { SCALAR: 1, VEC3: 3, VEC4: 4 }[type]!
+    const n = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[type]!
     const min = Array.from({ length: n }, (_, k) => Math.min(...data.filter((_, i) => i % n === k)))
     const max = Array.from({ length: n }, (_, k) => Math.max(...data.filter((_, i) => i % n === k)))
     const bufferView = this.view(new Uint8Array(data.buffer.slice(0)), extra)
@@ -148,6 +152,60 @@ class Gltf {
 }
 
 const SRGB_128 = 0.2158605 // linear value whose sRGB encoding is 128/255
+
+/** An 8-bit RGB PNG of `rows` (one [r, g, b] per pixel). */
+function png(rows: Array<Array<[number, number, number]>>): Uint8Array {
+  const width = rows[0]!.length
+  const chunk = (type: string, data: Uint8Array) => {
+    const out = Buffer.alloc(12 + data.length)
+    out.writeUInt32BE(data.length, 0)
+    out.write(type, 4, 'latin1')
+    out.set(data, 8)
+    out.writeUInt32BE(crc32(out.subarray(4, 8 + data.length)), 8 + data.length)
+    return out
+  }
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(width, 0)
+  header.writeUInt32BE(rows.length, 4)
+  header.set([8, 2, 0, 0, 0], 8) // 8 bits, RGB, deflate, no filter method, no interlace
+  const raw = Buffer.concat(rows.map((row) => Buffer.from([0, ...row.flat()]))) // filter type 0 on each row
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(raw)),
+    chunk('IEND', new Uint8Array(0)),
+  ])
+}
+
+/**
+ * A cube with a texture on every face, top half cyan, bottom half orange (UV v = 0 at the top of the image, glTF):
+ * in the GLB's BIN chunk, or as a `.gltf` with `data:` URIs.
+ */
+function texturedCube(format: 'glb' | 'gltf'): Gltf | string {
+  const g = new Gltf()
+  const { positions, normals, indices } = cube()
+  // UVs in the order cube() writes the corners of each face: (a, b) along its u and v axes, b up.
+  const uvs: number[] = []
+  for (let f = 0; f < 6; f++) for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) uvs.push((a + 1) / 2, (1 - b) / 2)
+  const position = g.floats(positions, 'VEC3', { target: 34962 })
+  const normal = g.floats(normals, 'VEC3', { target: 34962 })
+  const uv = g.floats(new Float32Array(uvs), 'VEC2', { target: 34962 })
+  const index = g.accessor({ bufferView: g.view(new Uint8Array(indices.buffer), { target: 34963 }), componentType: 5123, count: indices.length, type: 'SCALAR' })
+  const cyan: [number, number, number] = [0, 255, 255]
+  const orange: [number, number, number] = [255, 128, 0]
+  const image = png([[cyan, cyan, cyan, cyan], [cyan, cyan, cyan, cyan], [orange, orange, orange, orange], [orange, orange, orange, orange]])
+  const base64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64')
+  g.json.images = [format === 'glb' ? { bufferView: g.view(image), mimeType: 'image/png' } : { uri: `data:image/png;base64,${base64(image)}` }]
+  g.json.samplers = [{ magFilter: 9728, minFilter: 9728 }] // nearest: no blending at the edge of the two halves
+  g.json.textures = [{ source: 0, sampler: 0 }]
+  g.use('KHR_materials_unlit')
+  g.json.materials.push({ name: 'textured', pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicFactor: 0, roughnessFactor: 1 }, extensions: { KHR_materials_unlit: {} } })
+  g.json.meshes.push({ name: 'textured', primitives: [{ attributes: { POSITION: position, NORMAL: normal, TEXCOORD_0: uv }, indices: index, material: 0 }] })
+  g.json.nodes.push({ name: 'textured', mesh: 0 })
+  if (format === 'glb') return g
+  const bin = Buffer.concat(g.chunks)
+  return JSON.stringify({ ...g.json, buffers: [{ byteLength: bin.length, uri: `data:application/octet-stream;base64,${base64(bin)}` }] })
+}
 
 function plainCube(name: string, rgb: [number, number, number]): Gltf {
   const g = new Gltf()
@@ -270,12 +328,15 @@ const files: Record<string, Gltf> = {
   'green-draco.glb': await dracoCube('green', [0, 1, 0]),
   'blue-meshopt.glb': await meshoptCube('blue', [0, 0, 1]),
   'lift.glb': animatedCube(),
+  'textured.glb': texturedCube('glb') as Gltf,
 }
 for (const [name, gltf] of Object.entries(files)) {
   const bytes = gltf.glb()
   writeFileSync(resolve(out, name), bytes)
   console.log(`${name}: ${bytes.length} bytes`)
 }
+writeFileSync(resolve(out, 'textured.gltf'), texturedCube('gltf') as string)
+console.log('textured.gltf')
 mkdirSync(resolve(here, 'model/assets'), { recursive: true })
 copyFileSync(resolve(out, 'lift.glb'), resolve(here, 'model/assets/lift.glb'))
 mkdirSync(resolve(here, 'content/assets'), { recursive: true })

@@ -4,7 +4,7 @@
   "name": "Screen models (engine test fixture)",
   "version": "1.0.0",
   "license": "CC0-1.0",
-  "description": "Model layer (#21) on the screen for pixel checks: plain, Draco and meshopt GLB, colors, fit, animation, shapes. Synthetic models (../make-model-assets.ts).",
+  "description": "Model layer (#21) on the screen for pixel checks: plain, Draco and meshopt GLB, a textured GLB and .gltf, colors, fit, animation, shapes. Synthetic models (../make-model-assets.ts).",
   "requires": {},
   "params": {
     "contrast": { "type": "number", "default": 0, "min": -1, "max": 1, "step": 0.001, "label": { "en": "Contrast (makes the color pass active)" } }
@@ -14,7 +14,9 @@
     "gray": "assets/gray.glb",
     "green": "assets/green-draco.glb",
     "blue": "assets/blue-meshopt.glb",
-    "lift": "assets/lift.glb"
+    "lift": "assets/lift.glb",
+    "textured": "assets/textured.glb",
+    "textured-gltf": "assets/textured.gltf"
   },
   "layers": [
     { "id": "red", "type": "model", "src": "red", "anchor": "screen", "offset": [-0.15, 0.3, 0], "scale": 0.08 },
@@ -22,6 +24,8 @@
     { "id": "blue", "type": "model", "src": "blue", "anchor": "screen", "offset": [0.15, 0.3, 0], "scale": 0.08 },
     { "id": "gray", "type": "model", "src": "gray", "anchor": "screen", "offset": [-0.15, 0.12, 0], "scale": 0.08 },
     { "id": "fit", "type": "model", "src": "gray", "anchor": "screen", "offset": [0.1, 0.12, 0], "fit": { "width": 0.16 } },
+    { "id": "textured", "type": "model", "src": "textured", "anchor": "screen", "offset": [0.06, -0.1, 0], "scale": 0.08 },
+    { "id": "textured-gltf", "type": "model", "src": "textured-gltf", "anchor": "screen", "offset": [0.18, -0.1, 0], "scale": 0.08 },
     { "id": "lift", "type": "model", "src": "lift", "anchor": "screen", "offset": [-0.15, -0.1, 0], "scale": 0.06, "animation": "lift" },
     { "id": "box", "type": "model", "src": { "shape": "box", "color": "#ff00ff" }, "anchor": "screen", "offset": [-0.24, -0.3, 0], "scale": 0.06 },
     { "id": "sphere", "type": "model", "src": { "shape": "sphere", "color": "#ff00ff" }, "anchor": "screen", "offset": [-0.16, -0.3, 0], "scale": 0.06 },
