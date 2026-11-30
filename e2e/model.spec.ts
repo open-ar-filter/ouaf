@@ -58,7 +58,7 @@ async function countPixels(page: Page, test: string): Promise<number> {
 const near = (c: RGB, expected: RGB, tolerance: number) => c.every((v, i) => Math.abs(v - expected[i]!) <= tolerance)
 const magenta = (c: RGB) => c[0] - c[1] > 40 && c[2] - c[1] > 40
 
-test('screen models: GLB, Draco, meshopt, sRGB output with and without a pass, fit, animation, shapes', async ({ page }) => {
+test('screen models: GLB, Draco, meshopt, textures, .gltf, sRGB output with and without a pass, fit, animation, shapes', async ({ page }) => {
   const requests: string[] = []
   page.on('request', (r) => requests.push(new URL(r.url()).pathname))
   await page.goto('/engine.html?source=no-face&autostart&filter=/filters/fixtures/model-screen/')
@@ -71,6 +71,9 @@ test('screen models: GLB, Draco, meshopt, sRGB output with and without a pass, f
   const points = {
     red: [-0.15, 0.3], green: [0, 0.3], blue: [0.15, 0.3], gray: [-0.15, 0.12],
     fitLeft: [0.05, 0.12], fitRight: [0.15, 0.12], fitOutside: [0.23, 0.12],
+    // Textured cubes, top half cyan and bottom half orange (#249: the page's connect-src policy refused the blob: and
+    // data: URLs GLTFLoader fetches, which left the GLB white and the .gltf unloaded).
+    texturedTop: [0.06, -0.08], texturedBottom: [0.06, -0.12], gltfTop: [0.18, -0.08], gltfBottom: [0.18, -0.12],
   } as const
   const names = Object.keys(points) as Array<keyof typeof points>
   const sample = async () => {
@@ -85,6 +88,10 @@ test('screen models: GLB, Draco, meshopt, sRGB output with and without a pass, f
     ['gray', [128, 128, 128], 3],
     ['fitLeft', [128, 128, 128], 3],
     ['fitRight', [128, 128, 128], 3],
+    ['texturedTop', [0, 255, 255], 6],
+    ['texturedBottom', [255, 128, 0], 6],
+    ['gltfTop', [0, 255, 255], 6],
+    ['gltfBottom', [255, 128, 0], 6],
   ]
   const check = async () => {
     const s = await sample()

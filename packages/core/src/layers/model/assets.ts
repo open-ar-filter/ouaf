@@ -12,6 +12,9 @@
  *   so a model never loads anything past the package. A GLB embeds everything.
  * - textures are checked from their headers before decoding (spec §10.4: at most 4096 px per side); KTX2 textures
  *   (`KHR_texture_basisu`) are not supported yet (they need the Basis transcoder, #116).
+ * - the model is parsed without any request, so that a page's `connect-src` policy cannot break it (#249):
+ *   `selfContainedGlb` moves its `data:` buffers and images into a GLB, and `bitmapTextures` decodes its textures from
+ *   their bytes (`GLTFLoader` would fetch `data:` and `blob:` URLs).
  *
  * The parsed scene is the asset's template: layers clone it per face (`cloneModel`), sharing geometries, textures and
  * (for opacity, per face) cloned materials. `dispose` frees the GPU resources of the template.
@@ -24,6 +27,8 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import { gltfProblems } from '@ouaf/spec'
 import { AssetError } from '../../engine/errors.ts'
 import type { AssetLoader, AssetRequest } from '../../engine/assets.ts'
+import { selfContainedGlb } from './self-contained.ts'
+import { bitmapTextures } from './textures.ts'
 
 /** Largest model file accepted (bytes), checked before parsing. PROVISIONAL until the limits of Appendix C. */
 export const MAX_MODEL_BYTES = 32 * 1024 * 1024
@@ -139,12 +144,14 @@ export async function parseModel(bytes: Uint8Array, assetsBaseUrl: string | unde
     throw new Error(`a model may not load "${url}"`)
   })
   const loader = new GLTFLoader(manager)
+  loader.register(bitmapTextures)
   loader.setMeshoptDecoder(MeshoptDecoder)
   if (assetsBaseUrl) loader.setDRACOLoader(dracoLoader(assetsBaseUrl))
   // The bytes exactly, without copying them when they fill their buffer (`new Uint8Array(view)` copies; a Node
   // `Buffer.slice` would not).
-  const whole = bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
-  const data = (whole ? bytes.buffer : new Uint8Array(bytes).buffer) as ArrayBuffer
+  const glb = selfContainedGlb(bytes)
+  const whole = glb.byteOffset === 0 && glb.byteLength === glb.buffer.byteLength
+  const data = (whole ? glb.buffer : new Uint8Array(glb).buffer) as ArrayBuffer
   const gltf = await loader.parseAsync(data, '')
   return createModelAsset(gltf.scene, gltf.animations)
 }

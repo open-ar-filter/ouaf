@@ -37,7 +37,7 @@ export {
 export { buildPublishedSchema, formatJson, hoistDefinitions, type Json, type JsonObject } from './json-schema.ts'
 export { type Format, IMAGE_MAX_SIDE, type MediaInfo, sniff, VIDEO_MAX } from './media.ts'
 export { CubeError, type CubeLut, MAX_LUT_1D_SIZE, MAX_LUT_3D_SIZE, parseCube } from './cube.ts'
-export { gltfChunks, type GltfProblem, type GltfProblemCode, gltfProblems } from './gltf.ts'
+export { decodeDataUri, gltfChunks, type GltfProblem, type GltfProblemCode, gltfProblems } from './gltf.ts'
 export { KTX2_IDENTIFIER, type Ktx2Encoding, type Ktx2Info, ktx2Info, ktx2Problem } from './ktx2.ts'
 export {
   Content, CONTENT_KINDS, CONTENT_MEDIA_TYPES, CONTENT_PARAM_TYPES, type ContentKind, type ContentKindDef,
