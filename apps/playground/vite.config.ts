@@ -76,6 +76,9 @@ const SELF_HOSTED: Array<{ prefix: string; dir: string; files: RegExp; hint?: st
   },
 ]
 
+/** The third-party notices and the Apache-2.0 text, written at the root of the build (#232). */
+const LEGAL_FILES = ['THIRD-PARTY-NOTICES.md', 'LICENSE']
+
 const CONTENT_TYPES: Record<string, string> = {
   '.js': 'text/javascript',
   '.wasm': 'application/wasm',
@@ -181,6 +184,8 @@ function selfHostedAssets(): Plugin {
     },
     generateBundle() {
       this.emitFile({ type: 'asset', fileName: 'test-media/clips.json', source: clipsJson() })
+      // What a host serving these files must keep next to them (THIRD-PARTY-NOTICES.md, #232).
+      for (const name of LEGAL_FILES) this.emitFile({ type: 'asset', fileName: name, source: readFileSync(resolve(here, '../..', name)) })
       for (const { prefix, dir, files, hint, nested } of SELF_HOSTED) {
         const names = listFiles(dir, files, nested)
         if (names.length === 0 && hint) this.warn(`No file in ${dir}: ${hint}.`)

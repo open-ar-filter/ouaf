@@ -141,7 +141,9 @@ By contributing you agree that your contribution is licensed under the licence o
 - Demo filters, test fixtures and their assets (`filters/`): [CC0-1.0](filters/LICENSE)
 - Test clips (`test-media/`): CC BY 4.0, Ifremer
 
-Only add dependencies and assets whose licence is compatible with these.
+Only add dependencies and assets whose licence is compatible with these. A dependency whose code or files the engine
+redistributes (bundled into a page, or served next to it) gets a row in [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md),
+with its version and licence; `npm test` checks it.
 
 ## Coding agents
 

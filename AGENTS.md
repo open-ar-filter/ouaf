@@ -64,7 +64,8 @@ listed in `e2e/coverage/browser-only.ts` and held to 80 % by the browser tests i
   `packages/cli/test/authoring-guide.test.ts`; section 14 lists what the engine does not support yet).
 - Style: match the surrounding code (2 spaces, single quotes, no semicolons, ~120 columns). No formatter.
 - No runtime network calls or CDN loads from the engine or playground (privacy, see `docs/privacy.md`).
-- Do not add new dependencies without a reason stated in the PR.
+- Do not add new dependencies without a reason stated in the PR. One the engine redistributes (bundled into a page or
+  served next to it) gets a row in [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md), checked by `npm test`.
 - A change to the script sandbox, the package reader or the shader layer keeps `npm run test:security` green; a new
   attack the engine resists gets a filter in `filters/evil/`.
 

@@ -78,3 +78,6 @@ Coding agents: [`AGENTS.md`](AGENTS.md).
 - Specification text (`docs/spec/*.md`): [CC-BY-4.0](docs/spec/LICENSE)
 - Demo filters, test fixtures and their assets (`filters/`): [CC0-1.0](filters/LICENSE)
 - Test clips (`test-media/`): CC BY 4.0, Ifremer — see [`test-media/README.md`](test-media/README.md)
+- Built-in fonts and LUTs: OFL-1.1 and CC0-1.0 — see [`packages/builtins/assets/CREDITS.md`](packages/builtins/assets/CREDITS.md)
+- Third-party components the engine redistributes (three.js, MediaPipe, LiteRT.js, the decoders, the face models), and
+  what a host serving them must keep: [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md)
