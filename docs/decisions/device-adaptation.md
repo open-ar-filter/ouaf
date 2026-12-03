@@ -191,9 +191,10 @@ source. A tracker that breaks while running (the worker died) is replaced by the
 
 On a cross-origin isolated page (`crossOriginIsolated` and `SharedArrayBuffer`), a fourth backend: LiteRT.js with
 wasm threads in its worker (`LiteRT-threads`, 2 threads, #169). It is measured like the others, never started first
-(the single-threaded build stays the default), and its median is multiplied by 1.1 (`THREADS_WEIGHT`): threads that
+(the single-threaded build stays the default), and its median is multiplied by 1.05 (`THREADS_WEIGHT`): threads that
 win a 2 s benchmark can lose over minutes on a phone (#83's Redmi Note 11S: 4 threads in the worker fell from
-16.4 to 8.8 Hz over 5 min, one thread held 14.6 Hz). Elsewhere the backend does not exist, and a page that is not
+16.4 to 8.8 Hz over 5 min, one thread held 14.6 Hz), but 2 threads keep their gain there (15.9 against 11.8–13.5 Hz
+over 5 min) while the benchmark sees only 9 % of it, so the margin stays small. Elsewhere the backend does not exist, and a page that is not
 isolated is unchanged. See [`face-runtime.md`](face-runtime.md#wasm-threads-in-the-engine-169).
 
 Measured one after the other rather than in turns: in turns, MediaPipe's GPU delegate left work on the GPU that the
