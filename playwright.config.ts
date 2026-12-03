@@ -52,7 +52,9 @@ export default defineConfig({
     { name: 'webkit', testMatch: 'evil.spec.ts', use: { ...devices['Desktop Safari'] } },
   ],
   webServer: {
-    command: `npm run dev -w @ouaf/playground -- --port ${port} --strictPort`,
+    // `--bypass-lock`: Vite (8.4) refuses to start while another dev server of the project is alive, and the server
+    // of a previous Playwright run (two runs in a row in the Firefox security job) can still be exiting.
+    command: `npm run dev -w @ouaf/playground -- --port ${port} --strictPort --bypass-lock`,
     url: `https://localhost:${port}`,
     ignoreHTTPSErrors: true,
     reuseExistingServer: !process.env.CI,
