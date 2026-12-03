@@ -1,6 +1,6 @@
 # Ouaf v1 — Open Universal AR Filter format
 
-**Status**: draft `1.0.0-draft.2` (2026-11-29). The reference engine (`packages/core`) implements this document but
+**Status**: draft `1.0.0-draft.3` (2026-12-03). The reference engine (`packages/core`) implements this document but
 for the parts listed in [`AUTHORING.md` section 14](../../AUTHORING.md#14-not-available-yet). The format stays a
 draft until the items of [Appendix C](#appendix-c--open-items) are settled
 ([#244](https://github.com/open-ar-filter/ouaf/issues/244)); they need measurements on more faces and devices, and
@@ -206,6 +206,7 @@ where they are when the layer is shown again. When they start is given by each t
 | `text` | Text (emoji included) | `text`*, `size`, `font` (asset or `{ param }`), `color`, `outline`, `shadow`, `align`, `maxWidth`, `lineHeight` |
 | `sticker` | Image, spritesheet or video | `src` (asset, `{ pick }` or `{ param }`), `size`, `blend`, `loop`, `autoplay`, `rate` |
 | `model` | 3D object | `src` (glTF, `{ pick }`, `{ shape }` or `{ param }`), `scale`, `fit`, `animation`, `loop`, `occlusion` |
+| `faceTexture` | Image painted on the face (makeup, face paint) | `src` (asset, `{ pick }` or `{ param }`), `blend`, `faces`, `loop`, `autoplay`, `rate` |
 | `warp` | Deformation | `kind` (`bulge`, `pinch`, `swirl`, `stretch`), `anchor` (one or more), `radius`, `strength`, `direction`, `faces` |
 | `color` | Color grading | `lut` (asset or `{ param }`), `intensity`, `brightness`, `contrast`, `saturation`, `temperature`, `tint`, `vignette`, `grain`, `region` |
 | `shader` | GLSL effect | `src`, `stage` (`background`, `face`, `post`), `uniforms`, `textures` |
@@ -246,6 +247,19 @@ Normative behavior:
   `ring` of outer diameter 1, in the xy plane (facing the camera when `orient` and `rotation` leave them so).
   `thickness` applies to `torus` and `ring` only: the width of their band (outer minus inner radius). Other
   proportions (a disc, a rod) are made with `scale`.
+- `faceTexture` paints its image on the face and follows its expressions. The image is laid out on the **UV
+  template** ([`face-uv-template.svg`](./face-uv-template.svg), PNG alongside): the texture coordinates of the 468
+  face landmarks in MediaPipe's canonical face mesh, u from 0 at the left of the image to 1 at the right, v from 0 at
+  the top to 1 at the bottom. The template shows the face from the front, the person's right on the left; the image
+  may have any size, and is stretched to the template's square. For each selected face (`faces`), the engine draws the
+  triangles of that mesh on the tracked landmarks, the image stretched over them, the parts turned away from the
+  camera left out. The eyes and the inside of the mouth are **holes**: the triangles of the canonical mesh whose three
+  vertices lie on the contour of one eye or of the inner lips are not drawn, so an open eye or mouth shows the image
+  below, whatever the texture holds there. Transparent pixels leave the face as it is; `blend` is that of `sticker`,
+  and `opacity` multiplies the image's alpha. It is drawn in the `face` stage (section 7): the warp deforms it, objects
+  are drawn over it. Animated assets play as on a `sticker`. `{ pick }`: see 10.1. *Informative*: the reference data
+  (texture coordinates, triangles, hole contours) is in `packages/core/src/anchoring/face-uv.ts` and `face-mesh.ts`,
+  from MediaPipe's `canonical_face_model.obj` (Apache-2.0).
 - `warp` deforms the image **and** whatever was painted on the face before it (section 7). Each anchor of each
   selected face is the center of a disc of `radius` face units (screen heights with `anchor: "screen"`), so the
   deformation keeps its size relative to the face at any distance; discs stay round on screen. The effect is
@@ -268,8 +282,8 @@ Normative behavior:
 
 ### 6.4 Reserved types (later versions)
 
-`faceTexture` (makeup on the UV template), `background` (background replacement), `particles`, `lottie`, `ui`, `voice`,
-`garment2d`. A v1 validator reports them as unknown.
+`background` (background replacement), `particles`, `lottie`, `ui`, `voice`, `garment2d`. A v1 validator reports
+them as unknown.
 
 ## 7. Render order and filter stack
 
@@ -446,7 +460,7 @@ An asset reference (`src`, `font`, `lut`, `textures`…) is one of:
 
 A content property (`src`, `font`, `lut`) may take a parameter binding instead of a reference (8.1).
 
-**Picking.** A `src` of `{ "pick": [...], "by": "face" | "random" }` (`sticker`, `model`) gives each selected face
+**Picking.** A `src` of `{ "pick": [...], "by": "face" | "random" }` (`sticker`, `model`, `faceTexture`) gives each selected face
 one asset of the list, kept while the face keeps its stable id (5.4); a face that leaves and comes back gets a new
 pick. `by: "face"` (default) takes entry (id − 1) mod n, so successive faces get successive assets and the result
 is the same on every run; `by: "random"` draws an entry when the face gets its id (seed: 12.5). A layer with

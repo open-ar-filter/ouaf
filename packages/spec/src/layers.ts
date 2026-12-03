@@ -161,6 +161,25 @@ export const ModelLayer = layerType(
   '3D object attached to an anchor.',
 )
 
+/** Schema of the `faceTexture` layer (spec §6.3): an image painted on the face, laid out on the UV template. */
+export const FaceTextureLayer = layerType(
+  'faceTexture',
+  {
+    src: Content(
+      Type.Union([AssetRef, AssetPick], {
+        description: 'Image, spritesheet or video painted on the UV template (docs/spec/face-uv-template.svg), a pick, or bound to a parameter.',
+      }),
+      'image',
+    ),
+    blend: Type.Optional(Blend),
+    faces: Type.Optional(FacesSelector),
+    loop: Type.Optional(Type.Boolean({ default: true, description: 'Video / spritesheet: loop playback.' })),
+    autoplay: Type.Optional(Type.Boolean({ default: true })),
+    rate: Type.Optional(Bindable(Type.Number({ minimum: 0, maximum: 4, default: 1, description: 'Playback rate.' }))),
+  },
+  'Image painted on the face (makeup, face paint, masks), following its expressions. The eyes and the inside of the mouth are never painted.',
+)
+
 /** Schema of the `warp` layer (spec §7). */
 export const WarpLayer = layerType(
   'warp',
@@ -251,6 +270,7 @@ export const BUILTIN_LAYERS: LayerTypeDef[] = [
   { type: 'text', schema: TextLayer, stage: (l) => (l.overlay ? 'overlay' : 'objects'), plugin: 'core', since: '1.0', anchored: true },
   { type: 'sticker', schema: StickerLayer, stage: (l) => (l.overlay ? 'overlay' : 'objects'), plugin: 'core', since: '1.0', anchored: true },
   { type: 'model', schema: ModelLayer, stage: 'objects', plugin: 'core', since: '1.0', anchored: true },
+  { type: 'faceTexture', schema: FaceTextureLayer, stage: 'face', plugin: 'core', since: '1.0', anchored: false },
   { type: 'warp', schema: WarpLayer, stage: 'warp', plugin: 'core', since: '1.0', anchored: false },
   { type: 'color', schema: ColorLayer, stage: 'color', plugin: 'core', since: '1.0', anchored: false },
   {
@@ -270,6 +290,8 @@ export type TTextLayer = Static<typeof TextLayer>
 export type TStickerLayer = Static<typeof StickerLayer>
 /** A `model` layer (`ModelLayer`). */
 export type TModelLayer = Static<typeof ModelLayer>
+/** A `faceTexture` layer (`FaceTextureLayer`). */
+export type TFaceTextureLayer = Static<typeof FaceTextureLayer>
 /** A `warp` layer (`WarpLayer`). */
 export type TWarpLayer = Static<typeof WarpLayer>
 /** A `color` layer (`ColorLayer`). */
@@ -279,4 +301,12 @@ export type TShaderLayer = Static<typeof ShaderLayer>
 /** A `canvas` layer (`CanvasLayer`). */
 export type TCanvasLayer = Static<typeof CanvasLayer>
 /** A layer of any v1 type. */
-export type TLayer = TTextLayer | TStickerLayer | TModelLayer | TWarpLayer | TColorLayer | TShaderLayer | TCanvasLayer
+export type TLayer =
+  | TTextLayer
+  | TStickerLayer
+  | TModelLayer
+  | TFaceTextureLayer
+  | TWarpLayer
+  | TColorLayer
+  | TShaderLayer
+  | TCanvasLayer

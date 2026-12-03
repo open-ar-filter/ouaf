@@ -9,6 +9,9 @@
     "./internal": "./src/internal.ts",
     "./face-worker": "./src/litert/face.worker.ts"
   },
+  "scripts": {
+    "build:uv-template": "node scripts/build-uv-template.ts"
+  },
   "license": "Apache-2.0",
   "repository": {
     "type": "git",

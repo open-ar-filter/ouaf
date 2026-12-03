@@ -6,7 +6,7 @@ author needs, from a text above the head to a scripted mini-game; the details li
 [JSON Schema](docs/spec/ouaf-v1.schema.json). If this guide and the spec disagree, the spec wins; if the spec and the
 schema disagree on structure, the schema wins.
 
-The format is a draft (`1.0.0-draft.2`: its open items may change defaults and limits, not the structure of a
+The format is a draft (`1.0.0-draft.3`: its open items may change defaults and limits, not the structure of a
 manifest) and the tools are not published yet: today you write filters in a clone of this repository. Every complete
 example below is checked by the unit tests (`packages/cli/test/authoring-guide.test.ts`).
 Section 14 lists what is specified but not available yet; this guide only promises what works today.
@@ -584,7 +584,9 @@ Specified, or reserved, but not working in the reference engine today. Do not re
 - KTX2 textures in models (`ouaf validate` warns), and KTX2 images as shader `textures` or in `f.asset()` (use PNG,
   WebP, JPEG or AVIF there); reserved `requires` (`hands`, `segmentation`, `pose`, `audio`) and reserved events
   (`tap`…): warnings.
-- Reserved layer types (`particles`, `lottie`, `background`, `faceTexture`…): unknown types, errors. Draw particles
+- The `faceTexture` layer (makeup painted on the UV template, §6.3): `ouaf validate` accepts it, but this engine does
+  not draw it yet and refuses the filter (#41).
+- Reserved layer types (`particles`, `lottie`, `background`…): unknown types, errors. Draw particles
   (confetti, snow, sparks) on a `canvas` layer with a script (section 15; the demo `filters/ai-birthday` rains
   confetti on `mouthOpen`).
 
