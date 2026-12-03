@@ -25,8 +25,9 @@ const dirOf = (file: string) => dirname(core.resolve(file))
 const FILES: Array<{ to: string; from: string; files: RegExp }> = [
   // MediaPipe Tasks, the face tracker's main-thread backend.
   { to: 'mediapipe/wasm', from: dirOf('@mediapipe/tasks-vision/vision_wasm_internal.wasm'), files: /^vision_wasm_internal\.(js|wasm)$/ },
-  // LiteRT.js, the face tracker's worker backend: with relaxed SIMD, or without (`_compat_`).
-  { to: 'litert/wasm', from: dirOf('@litertjs/core/wasm/litert_wasm_internal.wasm'), files: /^litert_wasm(_compat)?_internal\.(js|wasm)$/ },
+  // LiteRT.js, the face tracker's worker backend: with relaxed SIMD, without (`_compat_`), with threads (`_threaded_`,
+  // used only on a cross-origin isolated page).
+  { to: 'litert/wasm', from: dirOf('@litertjs/core/wasm/litert_wasm_internal.wasm'), files: /^litert_wasm(_compat|_threaded)?_internal\.(js|wasm)$/ },
   // Decoders, fetched only by filters with a Draco-compressed model or a Basis-encoded KTX2 image.
   { to: 'draco', from: dirOf('three/examples/jsm/libs/draco/gltf/draco_decoder.wasm'), files: /^draco_(wasm_wrapper\.js|decoder\.wasm)$/ },
   { to: 'basis', from: dirOf('three/examples/jsm/libs/basis/basis_transcoder.wasm'), files: /^basis_transcoder\.(js|wasm)$/ },

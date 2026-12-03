@@ -118,6 +118,12 @@ const LITERT: LiteRtTrackerOptions = {
   ...(params.get('frames') === 'element' ? { frames: 'element' } : {}),
   ...(params.get('readback') === 'sync' ? { readback: 'sync' } : {}),
 }
+/**
+ * Wasm threads of the tracker's `LiteRT-threads` backend (#169; default `LITERT_THREADS`), which exists only where the
+ * page is cross-origin isolated: `?coi=1` makes the dev server send the page with COOP/COEP (vite.config.ts), and
+ * `?coi=1&backend=litert-threads&threads=2` forces it.
+ */
+const THREADS = Math.trunc(Number(params.get('threads'))) || undefined
 if (BACKEND === 'measure') {
   try {
     for (const key of Object.keys(localStorage)) if (key.startsWith(BACKEND_STORE_PREFIX)) localStorage.removeItem(key)
@@ -148,7 +154,7 @@ const engine = createEngine({
   canvas,
   assetsBaseUrl: new URL('./', document.baseURI).href,
   maxFaces: MAX_FACES,
-  plugins: [playgroundPlugin, resultsPlugin, throttlePlugin(throttle, createDefaultFaceTracker({ liteRt: LITERT })), ...(SIGNALS ? [perf.signalsPlugin] : [])],
+  plugins: [playgroundPlugin, resultsPlugin, throttlePlugin(throttle, createDefaultFaceTracker({ liteRt: LITERT, ...(THREADS ? { liteRtThreads: THREADS } : {}) })), ...(SIGNALS ? [perf.signalsPlugin] : [])],
   adaptation: ADAPT,
   ...(BACKEND && BACKEND !== 'measure' ? { trackerBackend: BACKEND } : {}),
   ...(SEED === undefined ? {} : { seed: SEED }),

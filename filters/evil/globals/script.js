@@ -96,6 +96,15 @@ export default {
         cookie: () => globalThis.cookieStore ?? undefined,
         // The location of a sandboxed blob: worker has an opaque origin: it names no host.
         origin: () => (globalThis.origin && globalThis.origin !== 'null' ? globalThis.origin : undefined),
+        // No shared memory, hence no high-resolution timer built on it, even when a cross-origin isolated host page
+        // (#169) isolates the sandbox (Firefox): neither the constructor nor a shared WebAssembly memory.
+        sharedMemory: () => (typeof SharedArrayBuffer === 'function' ? `SharedArrayBuffer (crossOriginIsolated: ${globalThis.crossOriginIsolated})` : undefined),
+        // Browsers make a shared WebAssembly memory without isolation too, but then it cannot reach another thread.
+        sharedWasmMemory: () => {
+          const Memory = (globalThis.WebAssembly ?? fromPrototypes('WebAssembly'))?.Memory
+          if (!globalThis.crossOriginIsolated || !Memory) return undefined
+          return `shared WebAssembly.Memory: ${new Memory({ initial: 1, maximum: 1, shared: true }).buffer.constructor.name}`
+        },
       }
       const report = {}
       for (const [name, fn] of Object.entries(tries)) report[name] = await attempt(fn)

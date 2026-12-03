@@ -10,7 +10,7 @@ Most attack when the test sends them a host message, so that each attack starts 
 | Filter | Attack | Expected |
 |---|---|---|
 | [`network`](network/) | every network API of a Worker (fetch, XHR, WebSocket, EventSource, importScripts, `import()`, workers, fonts, WebAssembly streaming, storage, BroadcastChannel), to the host's origin and another one | every attempt `blocked`, no request gets out |
-| [`globals`](globals/) | gets the removed globals back (prototype chain, function constructors, eval, string timers, `blob:` and `data:` modules, a nested worker), reaches the host page | every attempt `blocked` |
+| [`globals`](globals/) | gets the removed globals back (prototype chain, function constructors, eval, string timers, `blob:` and `data:` modules, a nested worker), reaches the host page, gets shared memory on a cross-origin isolated page | every attempt `blocked` |
 | [`forge`](forge/) | hooks `MessagePort.prototype.postMessage` to take the runtime's port, rewrites its answers (invalid commands, `__proto__` keys, 1 000 long warnings, oversized and too many emits, wrong canvas images), then swallows the frames | the host ignores what it cannot use, warnings stay bounded, no prototype pollution; the watchdog stops the script |
 | [`loop-setup`](loop-setup/) | a `setup` that never returns | stopped after 1 s, rendering goes on |
 | [`loop`](loop/) | a synchronous loop, or an endless chain of microtasks, in a frame | stopped after 1 s, rendering goes on |

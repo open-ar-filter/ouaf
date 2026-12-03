@@ -28,10 +28,11 @@ const SELF_HOSTED: Array<{ prefix: string; dir: string; files: RegExp; hint?: st
   },
   {
     // LiteRT.js runtime of the face tracker's worker (#165): the single-threaded build, with relaxed SIMD or without
-    // (`_compat_`), picked by the worker (packages/core/src/litert/face.worker.ts).
+    // (`_compat_`), picked by the worker (packages/core/src/litert/face.worker.ts); the threaded build (`_threaded_`)
+    // where the page is cross-origin isolated (#169, `?coi=1` below).
     prefix: 'litert/wasm/',
     dir: dirname(require.resolve('@litertjs/core/wasm/litert_wasm_internal.wasm')),
-    files: /^litert_wasm(_compat)?_internal\.(js|wasm)$/,
+    files: /^litert_wasm(_compat|_threaded)?_internal\.(js|wasm)$/,
   },
   {
     // Draco decoder of the model layer (#21), fetched by the engine from `<assetsBaseUrl>draco/` the first time a
@@ -361,11 +362,42 @@ function commit(): string {
  */
 const HEADERS = { 'Content-Security-Policy': "connect-src 'self' ws: wss:" }
 
+/**
+ * Cross-origin isolation on demand (#169): a page opened with `?coi=1` (`/engine.html?coi=1`) is sent with
+ * `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`, so that
+ * `crossOriginIsolated` holds and the face tracker may try LiteRT.js's threaded build; without it the page is not
+ * isolated, as a host's page usually is not.
+ *
+ * A dedicated worker of an isolated page only loads, and only is isolated, when its own script response carries an
+ * embedder policy; WebKit also checks it on every module a module worker imports (webkit-compat.md, fix 2). So every
+ * worker script request (`Sec-Fetch-Dest: worker`: the tracker's worker, its modules in dev, LiteRT.js's pthreads) gets
+ * COEP, whatever the page: in a page that is not isolated it changes nothing (those workers only fetch same-origin
+ * files, and with `fetch`, which COEP does not restrict).
+ */
+function crossOriginIsolation(): Plugin {
+  const middleware: Connect.NextHandleFunction = (req, res, next) => {
+    const [path = '', query = ''] = (req.url ?? '').split('?')
+    const dest = req.headers['sec-fetch-dest']
+    if ((dest === 'document' || path.endsWith('.html')) && new URLSearchParams(query).get('coi') === '1') {
+      res.setHeader('Cross-Origin-Opener-Policy', 'same-origin')
+      res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp')
+    } else if (dest === 'worker') {
+      res.setHeader('Cross-Origin-Embedder-Policy', 'require-corp')
+    }
+    next()
+  }
+  return {
+    name: 'ouaf-cross-origin-isolation',
+    configureServer: (server) => void server.middlewares.use(middleware),
+    configurePreviewServer: (server) => void server.middlewares.use(middleware),
+  }
+}
+
 // getUserMedia requires a secure context: serve over HTTPS (self-signed certificate) and listen on
 // every interface so a phone on the same network can open the playground.
 export default defineConfig({
   define: { __OUAF_COMMIT__: JSON.stringify(commit()) },
-  plugins: [basicSsl({ name: 'ouaf-playground' }), devFilters(), selfHostedAssets(), sandboxPage(), evilSink()],
+  plugins: [basicSsl({ name: 'ouaf-playground' }), crossOriginIsolation(), devFilters(), selfHostedAssets(), sandboxPage(), evilSink()],
   server: {
     host: true,
     port: 5173,

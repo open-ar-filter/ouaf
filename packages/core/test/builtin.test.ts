@@ -14,9 +14,17 @@ vi.mock('../src/face-tracker.ts', async (importOriginal) => ({
 }))
 vi.mock('../src/litert/tracker.ts', () => ({ openLiteRtTracker: mocks.openLiteRtTracker }))
 
-const { builtinPlugins, createDefaultFaceTracker, defaultFaceTracker, facePlugin, mediaPipeFaceTracker, MediaPipeFrameTracker } = await import(
-  '../src/engine/builtin.ts'
-)
+const {
+  builtinPlugins,
+  canUseWasmThreads,
+  createDefaultFaceTracker,
+  defaultFaceTracker,
+  facePlugin,
+  LITERT_THREADS,
+  mediaPipeFaceTracker,
+  MediaPipeFrameTracker,
+  THREADS_WEIGHT,
+} = await import('../src/engine/builtin.ts')
 
 const CONFIG: TrackerConfig = { maxFaces: 2, blendshapes: false, analysisScale: 1 }
 const input = { videoWidth: 640, videoHeight: 480 } as HTMLVideoElement
@@ -425,9 +433,38 @@ describe('createDefaultFaceTracker (spec §16.4)', () => {
     const liteRt = { transfer: false }
     const e = env()
     const t = await createDefaultFaceTracker({ liteRt } as never).create(CONFIG, e.env)
-    expect(mocks.openLiteRtTracker).toHaveBeenCalledWith(CONFIG, e.env, liteRt)
+    expect(mocks.openLiteRtTracker).toHaveBeenCalledWith(CONFIG, e.env, { ...liteRt, threads: 1 })
     expect(t.backend).toEqual({ name: 'LiteRT', source: 'pending' })
     expect(t.description).toBe('LiteRT.js wasm, worker (pending)')
+    // Not cross-origin isolated: no threaded candidate.
+    const forced = env({ backend: 'litert-threads' })
+    await createDefaultFaceTracker().create(CONFIG, forced.env)
+    expect(forced.warnings[0]).toBe('Unknown or unavailable face tracker backend "litert-threads" (here: LiteRT, GPU, CPU); choosing it by measuring.')
+  })
+
+  it('adds LiteRT.js with wasm threads where the page is cross-origin isolated, measured with a handicap (#169)', async () => {
+    vi.stubGlobal('Worker', function Worker() {})
+    vi.stubGlobal('OffscreenCanvas', function OffscreenCanvas() {})
+    vi.stubGlobal('crossOriginIsolated', true)
+    const make = (description: string): FrameTracker & { broken: boolean } => ({ description, broken: false, track: () => {}, configure: () => {}, dispose: () => {} })
+    mocks.openLiteRtTracker.mockImplementation(async (...args: unknown[]) => make(`LiteRT.js, ${(args[2] as { threads: number }).threads} threads`))
+    const e = env({ backend: 'LiteRT-Threads' })
+    const t = await createDefaultFaceTracker({ liteRt: { crop: 'canvas' }, liteRtThreads: 2 }).create(CONFIG, e.env)
+    expect(mocks.openLiteRtTracker).toHaveBeenCalledWith(CONFIG, e.env, { crop: 'canvas', threads: 2 })
+    expect(t.backend).toEqual({ name: 'LiteRT-threads', source: 'forced' })
+    expect(t.description).toBe('LiteRT.js, 2 threads (forced)')
+    // Nothing forced or cached: the single-threaded build first; the threads are measured against it.
+    const measured = env()
+    const started = await createDefaultFaceTracker().create(CONFIG, measured.env)
+    expect(mocks.openLiteRtTracker).toHaveBeenLastCalledWith(CONFIG, measured.env, { threads: 1 })
+    expect(started.backend).toEqual({ name: 'LiteRT', source: 'pending' })
+    const forcedDefault = env({ backend: 'litert-threads' })
+    await createDefaultFaceTracker().create(CONFIG, forcedDefault.env)
+    expect(mocks.openLiteRtTracker).toHaveBeenLastCalledWith(CONFIG, forcedDefault.env, { threads: LITERT_THREADS })
+    expect(THREADS_WEIGHT).toBeGreaterThan(1)
+    // `SharedArrayBuffer` is needed too (WebKit may report isolation without it).
+    vi.stubGlobal('SharedArrayBuffer', undefined)
+    expect(canUseWasmThreads()).toBe(false)
   })
 
   it('replaces the LiteRT.js tracker by MediaPipe when its worker dies', async () => {

@@ -48,10 +48,17 @@ export function sandboxDocument(): string {
  * Response headers of a hosted sandbox document (`sandboxUrl`). The `sandbox` directive gives the document an opaque
  * origin even when it is framed without the iframe's `sandbox` attribute, or opened on its own. A host may add
  * `frame-ancestors` with the origins of its pages.
+ *
+ * COEP and CORP let a cross-origin isolated page (#169: COOP and COEP, for the tracker's wasm threads) frame it: such
+ * a page only loads an iframe from another site that sends both. Elsewhere they change nothing (the document loads
+ * nothing but its `blob:` Worker). On Chromium the sandbox does not become isolated with its host (its origin is
+ * opaque); Firefox isolates it, and the script runtime then removes the shared memory globals (`harden`).
  */
 export const SANDBOX_HEADERS: Readonly<Record<string, string>> = {
   'Content-Type': 'text/html; charset=utf-8',
   'Content-Security-Policy': `sandbox allow-scripts; ${SANDBOX_CSP}`,
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
+  'Cross-Origin-Embedder-Policy': 'require-corp',
+  'Cross-Origin-Resource-Policy': 'cross-origin',
 }

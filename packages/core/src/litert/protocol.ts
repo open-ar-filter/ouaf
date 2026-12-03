@@ -21,6 +21,12 @@ export interface InitMessage {
   assetsBaseUrl: string
   crop: Crop
   readback: Readback
+  /**
+   * Wasm threads (#169): 1 loads LiteRT.js's single-threaded build; more load its threaded build with that many
+   * threads, which needs the worker to be cross-origin isolated (`crossOriginIsolated` and `SharedArrayBuffer`): the
+   * worker fails to start otherwise, rather than run single-threaded under another name.
+   */
+  threads: number
 }
 
 export interface FrameMessage {
@@ -60,6 +66,8 @@ export interface ReadyMessage {
   /** Crops and readback actually used (after fallbacks). */
   crop: Crop
   readback: Readback
+  /** Wasm threads in use (`InitMessage.threads`). */
+  threads: number
   /** Fallbacks taken in the worker. */
   warnings: string[]
 }

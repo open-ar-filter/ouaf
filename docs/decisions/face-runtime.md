@@ -5,7 +5,8 @@ Note 11S, Redmi Note 14 Pro 5G) ran the W runs of the
 [protocol](phase0-measurement-protocol.md#83--face-models-on-another-runtime): our own pipeline on LiteRT.js, **in a
 worker, single-threaded, crops on the GPU**, tracks at ≈ 15–18 Hz while the page keeps rendering at 29 fps, against
 ≈ 8–10 Hz for MediaPipe tasks-vision. An iPhone and a high-end Android phone still have to confirm it (#95).
-**In the engine** since #165, one face or several: see [In the engine](#in-the-engine-165).
+**In the engine** since #165, one face or several: see [In the engine](#in-the-engine-165); wasm threads where the
+page is cross-origin isolated since #169: see [Wasm threads in the engine](#wasm-threads-in-the-engine-169).
 
 ## In the engine (#165)
 
@@ -108,6 +109,80 @@ on `two-faces-stacked`, `three-faces-grid` and `four-faces-grid`. With `maxFaces
 (MediaPipe's detector runs on every frame there, see above), MediaPipe loses a face on up to 20 of 93 frames and its landmarks move
 by 2–4 % of the face size from ours on the faces it crops from its detections; ours finds every face on every frame
 there, and never one more.
+
+## Wasm threads in the engine (#169)
+
+Where the page is cross-origin isolated, the built-in tracker also measures LiteRT.js's **threaded** build in its
+worker (backend `LiteRT-threads`, 2 threads by default), and keeps it only where it measures more than 5 % faster
+than the single-threaded build ([`device-adaptation.md`](device-adaptation.md#backend-benchmark-spec-164)). The
+single-threaded build stays the default and the only LiteRT.js backend elsewhere: a page that is not isolated is
+unchanged.
+
+- **Worker**: `InitMessage.threads` > 1 loads `litert_wasm_threaded_internal.{js,wasm}` and compiles each model with
+  `cpuOptions.numThreads`. Only where the worker has both `crossOriginIsolated` and `SharedArrayBuffer` (WebKit
+  reports the first without the second in a worker of a page that is not isolated) and relaxed SIMD (LiteRT.js has
+  no threaded build without it); otherwise the worker refuses to start, and the backend is skipped with a warning.
+  The spike's third shim is back: the pthreads are nested workers that Emscripten starts on its own script URL,
+  which it takes from `self.location` (the tracker's worker), so `Worker` is wrapped in the worker to start workers
+  named `em-pthread` on the Emscripten script instead. The first shim stays the asynchronous fetch of #165: the
+  pthreads are classic workers, where the script runs as is.
+- **Playground**: `?coi=1` makes the dev server (and `vite preview`) send the page with COOP `same-origin` and COEP
+  `require-corp`; every worker script it serves (`Sec-Fetch-Dest: worker`) gets COEP, whatever the page, since a
+  dedicated worker of an isolated page needs its own. `?backend=litert-threads` forces the threaded build,
+  `?threads=N` its thread count, `?backend=measure` measures the backends again.
+- **Script sandbox**: the `srcdoc` sandbox works unchanged on an isolated page; the sandbox from another site
+  (`sandboxUrl`) needs COEP and CORP on its document, now in `SANDBOX_HEADERS`. On Chromium neither the sandbox nor
+  the filter's Worker becomes isolated (opaque origin); Firefox isolates them, so the script runtime removes
+  `SharedArrayBuffer`, `Atomics` and `WebAssembly` in an isolated Worker. No shared memory for filter scripts either
+  way (checked by `e2e/evil.spec.ts`, `evil-globals` on `?coi=1`, in the Chromium, Firefox and WebKit security jobs).
+
+Desktop (headless Chromium 159, Linux, Intel Core Ultra 9 275HX: 8 P-cores + 16 E-cores, hardware WebGL on the
+Arrow Lake iGPU through ANGLE on OpenGL), 2026-12-03. `/engine.html?source=<clip>&autostart&adapt=0&filter=/filters/fixtures/dot-tint/`
+with `backend=litert` or `coi=1&backend=litert-threads&threads=N`; after 4 s, 20 samples of `window.ouaf.stats` a
+second apart, medians. `taskset` limits the browser to a few E-cores, nearer to a phone. Tracking rate (results per
+second; the clips are 30 fps) / pipeline (call to result, ms) / landmark model (ms per result, all faces):
+
+| | not isolated, 1 thread | isolated, 1 thread | isolated, 2 threads | isolated, 4 threads |
+|---|---|---|---|---|
+| `pesquet-talk`, 24 cores | 29.8 Hz / 13.7 / 8.3 | 29.8 Hz / 13.8 / 7.8 | 29.8 Hz / 9.8 / 4.9 | 29.8 Hz / 8.7 / 3.4 |
+| `pesquet-talk`, 4 E-cores | | 29.7 Hz / 13.9 / 8.6 | 29.8 Hz / 9.4 / 4.8 | 29.7 Hz / 8.1 / 3.4 |
+| `pesquet-talk`, 2 E-cores | | 29.8 Hz / 15.0 / 8.4 | 29.8 Hz / 11.0 / 5.0 | 29.8 Hz / 10.8 / 5.2 |
+| `four-faces-grid`, `maxFaces=4`, 24 cores | 26.2 Hz / 36.7 / 27.0 | 25.4 Hz / 38.0 / 28.0 | **29.8 Hz** / 24.4 / 14.9 | 29.7 Hz / 20.2 / 10.8 |
+| `four-faces-grid`, `maxFaces=4`, 4 E-cores | 21.1 Hz / 47.1 / 38.6 | 20.9 Hz / 46.9 / 38.6 | **29.8 Hz** / 25.0 / 16.7 | 29.7 Hz / 19.3 / 10.2 |
+
+The startup benchmark on `?coi=1&backend=measure` (`pesquet-talk`, 24 cores) keeps the threads: LiteRT 14.4 ms,
+LiteRT-threads (2) 11.5, GPU 15.5, CPU 14.2 (4 threads: 13.4 against 8.8; `four-faces-grid`: 41.5 against 20.2). Not
+isolated: LiteRT 13.8, GPU 15.2, CPU 14.8, no threaded backend.
+
+Reading:
+
+- **The landmark model runs 1.7× faster on 2 threads and 2.4× on 4** (8.3 → 4.9 → 3.4 ms), as in the spike (6.4 →
+  2.9 ms on 4). Crops and the detector do not scale with threads.
+- **With one face the desktop already tracks every frame** of a 30 fps clip: threads shorten the pipeline (13.7 →
+  9.8 ms, a result 4 ms fresher), not the rate. **With four faces they lift the rate** to every frame: 25–26 → 29.8 Hz
+  on all cores, 21 → 29.8 Hz on 4 E-cores. Two threads are enough for that, hence the default of 2, which leaves more
+  cores to rendering and video decoding (what 4 threads in the worker probably lost to on #83's phones).
+- **Isolation alone changes nothing** (1 thread: same numbers, isolated or not).
+- On 2 cores, 4 threads are no better than 2.
+- **Phones decide**, and the desktop cannot stand for them: in #83, 4 threads in the worker lost to one thread on
+  both phones (Redmi Note 14 Pro: 13.1 against 18.4 Hz; Redmi Note 11S: 16.4 against 14.3 Hz over 1 min, then
+  8.8 Hz over 5 min). Measured on the Redmi Note 11S below.
+
+Redmi Note 11S (Chrome 158, Android 10), 2026-12-03, over USB/CDP: `pesquet-talk` with `dot-tint` on `?coi=1`, one
+visible tab per run, 5-minute runs, medians after 30 s, sampled every 10 s. Battery 38.6–39.2 °C, on charge; user apps
+stopped, `com.android.phone` kept one core ≈ 80 % busy all along, so rates move by ±3 Hz from minute to minute.
+
+| Run, in this order | Tracking | Landmarks (ms) | Pipeline (ms) | fps |
+|---|---|---|---|---|
+| 1 thread | 11.8 Hz | 48.7 | 82 | 29.9 |
+| **2 threads** | **15.9 Hz** | **26.5** | 60 | 30.0 |
+| 4 threads | 15.0 Hz | 33.0 | 65 | 29.9 |
+| 1 thread (control, last) | 13.5 Hz | 37.8 | 72 | 30.0 |
+
+- **2 threads win on the phone too, and keep it over 5 min**: landmarks 30–45 % shorter, tracking +2.5 to +4 Hz,
+  rendering untouched. 4 threads are no better than 2 (no collapse in 5 min this time, unlike #83's run).
+- **The benchmark sees less of it** (`?coi=1&backend=measure`: LiteRT 57.9 ms, LiteRT-threads 52.6 ms, GPU 201.5,
+  CPU 117.0): 9 %, under the first margin of 10 %, which is why `THREADS_WEIGHT` is 1.05.
 
 ## Question
 
@@ -415,10 +490,22 @@ For a library embedded in other people's pages this is the host's decision, not 
   opener break;
 - inside an iframe (H5P #59, LMS, CMS embeds), isolation requires the **whole frame tree** to be isolated plus
   `allow="cross-origin-isolated"` on the iframe: in practice unavailable to an embedded filter;
-- the playground can isolate only the pages that need it (done here with per-path headers in `vite.config.ts`).
+- the playground isolates a page only on demand (`?coi=1`, `vite.config.ts`, #169).
+
+What a host that isolates its page must also serve, for the engine (#169; checked on Chromium):
+
+- **the tracker's worker script** (`face.worker`, as the host's bundler emits it) with
+  `Cross-Origin-Embedder-Policy` too: a dedicated worker of an isolated page loads, and is isolated, only with an
+  embedder policy of its own; WebKit also checks it on every module a module worker imports (a bundled worker is
+  one script);
+- **`litert/wasm/litert_wasm_threaded_internal.{js,wasm}`** next to the other LiteRT.js files, the `.js` with COEP
+  as well: LiteRT.js's pthreads are workers started on it. Same-origin files need nothing more; from another origin
+  (a CDN of the host's own), they need CORP or CORS as any subresource;
+- **the sandbox document**, when served from another site (`sandboxUrl`), with `SANDBOX_HEADERS`, which include
+  COEP and `Cross-Origin-Resource-Policy: cross-origin`; the default `srcdoc` sandbox needs nothing.
 
 Consequence: threads must be an **opt-in bonus**. Where `crossOriginIsolated` is true, the startup benchmark of #90
-may try the threaded build and keep it only if it measures faster; the single-threaded build is the default. The single-threaded build still beats MediaPipe (≈ 2×
+tries the threaded build and keeps it only if it measures faster; the single-threaded build is the default. The single-threaded build still beats MediaPipe (≈ 2×
 on desktop, ≈ 1.2–1.4× on the Redmi Note 11S with `crop=gpu`), so the default case does not depend on isolation;
 on the main thread of that phone, isolation was worth ≈ 1.3–1.5× more. In a worker it is not: a single thread
 was faster than four on both phones (see the phone results above), so isolation is not needed for the floor.

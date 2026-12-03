@@ -134,7 +134,8 @@ export interface EngineOptions {
   adaptiveResolution?: boolean | Partial<ResolutionTuning>
   /**
    * Inference backend of the face tracker (built-in tracker, case-insensitive: `litert` for our LiteRT.js pipeline in
-   * a worker, `GPU` or `CPU` for MediaPipe's delegates on the main thread). Default: chosen by measuring them on the
+   * a worker, `litert-threads` for the same with wasm threads, only on a cross-origin isolated page, `GPU` or `CPU`
+   * for MediaPipe's delegates on the main thread). Default: chosen by measuring them on the
    * first frames of a live source, then cached on the device per engine version (`localStorage`, never transmitted;
    * spec §16.4). Until then LiteRT.js is tried first (MediaPipe GPU with `maxFaces` > 1).
    */

@@ -279,15 +279,40 @@ async function openMediaPipe(delegate: Delegate, config: TrackerConfig, env: Tra
 export interface DefaultFaceTrackerOptions {
   /** Options of the LiteRT.js tracker (crops, frame transfer), e.g. to test its fallbacks. */
   liteRt?: LiteRtTrackerOptions
+  /** Wasm threads of the `LiteRT-threads` candidate (cross-origin isolated pages only). Default `LITERT_THREADS`. */
+  liteRtThreads?: number
+}
+
+/**
+ * Wasm threads of the `LiteRT-threads` candidate by default (#169). Desktop (docs/decisions/face-runtime.md): 2
+ * threads already track every frame wherever 4 do, and leave more cores to rendering and video decoding, which 4
+ * threads in the worker competed with on the phones of #83.
+ */
+export const LITERT_THREADS = 2
+
+/**
+ * `TrackerCandidate.weight` of LiteRT.js with threads: it replaces the single-threaded build only when > 5 % faster.
+ * The benchmark lasts ≈ 2 s, and 4 threads lost over minutes on a phone what they won over one (#83: the Redmi Note
+ * 11S's landmarks 24 → 70 ms over 5 min). With 2 threads the same phone keeps its gain over 5 min (#169: landmarks
+ * 26.5 against 38–49 ms, 15.9 against 11.8–13.5 Hz) while its benchmark saw only 9 % (52.6 against 57.9 ms): a 10 %
+ * margin would leave the choice to chance there.
+ */
+export const THREADS_WEIGHT = 1.05
+
+/** Whether this page may run wasm threads: cross-origin isolated, with `SharedArrayBuffer` (WebKit may say one only). */
+export function canUseWasmThreads(): boolean {
+  return (globalThis as { crossOriginIsolated?: boolean }).crossOriginIsolated === true && typeof SharedArrayBuffer === 'function'
 }
 
 /**
  * The built-in face tracker (spec §16.4, docs/decisions/face-runtime.md): our LiteRT.js pipeline in a worker
  * (`LiteRT`), MediaPipe's GPU delegate (`GPU`) or its CPU delegate (`CPU`) on the main thread, whichever is the
  * fastest on this device (MediaPipe must be 15 % faster than LiteRT.js to win: it also takes its time from rendering,
- * `MAIN_THREAD_WEIGHT`). Forced by `EngineOptions.trackerBackend` (`litert`, `GPU`, `CPU`); else the cached choice;
- * else LiteRT.js first, and on the first frames of a live source the three are measured and the fastest is kept and
- * cached. MediaPipe is the fallback where the worker cannot run (no `Worker`, no `OffscreenCanvas`, worker failure).
+ * `MAIN_THREAD_WEIGHT`). On a cross-origin isolated page, also LiteRT.js with wasm threads (`LiteRT-threads`, #169),
+ * which must be 5 % faster than the single-threaded build to win (`THREADS_WEIGHT`). Forced by
+ * `EngineOptions.trackerBackend` (`litert`, `litert-threads`, `GPU`, `CPU`); else the cached choice; else LiteRT.js
+ * (single-threaded) first, and on the first frames of a live source the others are measured and the fastest is kept
+ * and cached. MediaPipe is the fallback where the worker cannot run (no `Worker`, no `OffscreenCanvas`, worker failure).
  *
  * Files, under `assetsBaseUrl`: those of `mediaPipeFaceTracker`, and `litert/wasm/` and the `.tflite` models of
  * `createLiteRtFaceTracker`.
@@ -295,8 +320,14 @@ export interface DefaultFaceTrackerOptions {
 export function createDefaultFaceTracker(options: DefaultFaceTrackerOptions = {}): FaceTrackerImpl {
   const liteRt: TrackerCandidate = {
     name: 'LiteRT',
-    open: (config, env) => openLiteRtTracker(config, env, options.liteRt),
+    open: (config, env) => openLiteRtTracker(config, env, { ...options.liteRt, threads: 1 }),
     broken: (tracker) => (tracker as LiteRtFrameTracker).broken,
+  }
+  const liteRtThreads: TrackerCandidate = {
+    name: 'LiteRT-threads',
+    open: (config, env) => openLiteRtTracker(config, env, { ...options.liteRt, threads: options.liteRtThreads ?? LITERT_THREADS }),
+    broken: (tracker) => (tracker as LiteRtFrameTracker).broken,
+    weight: THREADS_WEIGHT,
   }
   const mediaPipe = (delegate: Delegate): TrackerCandidate => ({
     name: delegate,
@@ -309,7 +340,8 @@ export function createDefaultFaceTracker(options: DefaultFaceTrackerOptions = {}
     cost: { typicalMs: 15 },
     candidates() {
       const worker = typeof Worker === 'function' && typeof OffscreenCanvas === 'function'
-      return [...(worker ? [liteRt] : []), mediaPipe('GPU'), mediaPipe('CPU')]
+      const liteRts = worker ? [liteRt, ...(canUseWasmThreads() ? [liteRtThreads] : [])] : []
+      return [...liteRts, mediaPipe('GPU'), mediaPipe('CPU')]
     },
   })
 }

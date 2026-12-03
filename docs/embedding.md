@@ -95,7 +95,7 @@ from a CDN ([`docs/privacy.md`](privacy.md)). Serve these paths under it:
 
 | Path under `assetsBaseUrl` | Files | Copied from | Fetched |
 |---|---|---|---|
-| `litert/wasm/` | `litert_wasm_internal.{js,wasm}`, `litert_wasm_compat_internal.{js,wasm}` | `@litertjs/core/wasm/` | when face tracking starts (LiteRT.js backend, in a worker); the `_compat_` build where relaxed SIMD is missing |
+| `litert/wasm/` | `litert_wasm_internal.{js,wasm}`, `litert_wasm_compat_internal.{js,wasm}`, `litert_wasm_threaded_internal.{js,wasm}` | `@litertjs/core/wasm/` | when face tracking starts (LiteRT.js backend, in a worker); the `_compat_` build where relaxed SIMD is missing; the `_threaded_` build only on a cross-origin isolated page (below) |
 | `mediapipe/wasm/` | `vision_wasm_internal.{js,wasm}` | `@mediapipe/tasks-vision/wasm/` | when MediaPipe is measured, chosen or the fallback |
 | `models/` | `face_detector.tflite`, `face_landmarks_detector.tflite`, `face_blendshapes.tflite` (LiteRT.js); `face_landmarker.task` (MediaPipe) | `npm run fetch-models` (below) | with face tracking |
 | `draco/` | `draco_wasm_wrapper.js`, `draco_decoder.wasm` | `three/examples/jsm/libs/draco/gltf/` | by a filter with a Draco-compressed model |
@@ -104,8 +104,26 @@ from a CDN ([`docs/privacy.md`](privacy.md)). Serve these paths under it:
 
 Serve `.wasm` files as `application/wasm` (streaming compilation), and answer a missing file with a 404 rather than
 an application's fallback page (the engine detects an HTML page, but the message is clearer). Nothing else is required
-of the server today: no cross-origin isolation headers ([#169](https://github.com/open-ar-filter/ouaf/issues/169)
-studies LiteRT.js's threaded build, which would need them; this table will follow).
+of the server; cross-origin isolation is optional (below).
+
+### Cross-origin isolation (optional)
+
+On a page that is cross-origin isolated, the face tracker also measures LiteRT.js's threaded build, and keeps it where
+it is faster ([#169](https://github.com/open-ar-filter/ouaf/issues/169): on a mid-range phone, 2 threads track about
+30 % faster). The engine runs the same without it. To isolate the page:
+
+- Send the page with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` (or
+  `credentialless`). Every cross-origin resource of the page then needs CORP or CORS, and COOP cuts the link between
+  the page and the popups it opens (OAuth, payment windows). An engine inside an iframe needs the whole frame tree
+  isolated, and `allow="cross-origin-isolated"` on its iframe.
+- Serve the face tracker's worker script (as your bundler emits it) and `litert/wasm/litert_wasm_threaded_internal.js`
+  with COEP too: the threads are workers started on that file.
+- A sandbox from another site (`sandboxUrl`, [section 10](#10-csp-and-privacy-checklist)): serve it with
+  `SANDBOX_HEADERS`, which include COEP and CORP. The default `srcdoc` sandbox needs nothing.
+- With a CSP header on the worker's response, `worker-src` must allow the origin of `assetsBaseUrl`.
+
+Filter scripts get no shared memory either way: the script runtime removes `SharedArrayBuffer`, `Atomics` and
+`WebAssembly` where the browser isolates the sandbox with the page ([`SECURITY.md`](../SECURITY.md#the-sandbox-on-a-site-of-its-own)).
 
 **Licences.** These files, and the code your bundler takes from `@ouaf/core`, are third-party components you
 redistribute: keep the two files listed in

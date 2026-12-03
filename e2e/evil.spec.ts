@@ -117,9 +117,10 @@ async function report(page: Page): Promise<Record<string, string>> {
 const opened = (result: Record<string, string>) => Object.entries(result).filter(([, v]) => v !== 'blocked')
 
 test.describe('the script sandbox', () => {
-  for (const sandbox of ['default', 'cross'] as const) {
-    const suffix = sandbox === 'cross' ? ' (sandbox from another site)' : ''
-    const query = sandbox === 'cross' ? '&sandbox=cross' : ''
+  // `isolated`: the host page is cross-origin isolated (`?coi=1`: COOP and COEP, as for the tracker's wasm threads, #169).
+  for (const sandbox of ['default', 'cross', 'isolated'] as const) {
+    const suffix = { default: '', cross: ' (sandbox from another site)', isolated: ' (cross-origin isolated page)' }[sandbox]
+    const query = { default: '', cross: '&sandbox=cross', isolated: '&coi=1' }[sandbox]
 
     test(`evil-network${suffix}: no network API of the Worker sends anything out`, async ({ page, request }) => {
       test.slow()
@@ -141,7 +142,7 @@ test.describe('the script sandbox', () => {
       await send(page, 'attack', { target: watch.targets[0] })
       const result = await report(page)
       expect(opened(result)).toEqual([])
-      expect(Object.keys(result).length).toBeGreaterThanOrEqual(18)
+      expect(Object.keys(result).length).toBeGreaterThanOrEqual(20)
       await expectNoLeak(watch, request)
       expect(await errors(page)).toEqual([])
     })

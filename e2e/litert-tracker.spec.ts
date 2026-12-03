@@ -49,6 +49,33 @@ test('sync readback (?readback=sync): each crop read back before its landmark mo
   expect(await page.evaluate(() => window.ouaf!.warnings)).toEqual([])
 })
 
+test('wasm threads where the page is cross-origin isolated (?coi=1, #169), and only there', async ({ page }) => {
+  await open(page, 'source=pesquet-closeup&autostart&coi=1&backend=litert-threads&threads=2&filter=/filters/fixtures/dot-tint/')
+  expect(await page.evaluate(() => crossOriginIsolated)).toBe(true)
+  await expect.poll(async () => (await stats(page)).tracker, POLL).toBe('LiteRT.js wasm (2 threads) in a worker, WebGL2 crops read back async, VideoFrame (forced)')
+  await expect.poll(async () => (await stats(page)).trackingHz, POLL).toBeGreaterThan(3)
+  const s = await stats(page)
+  console.log(`LiteRT.js, 2 threads: ${s.trackingHz.toFixed(1)} Hz, landmarks ${s.trackerTimings?.landmarksMs?.toFixed(1)} ms`)
+  expect(s.faces).toBe(1)
+  expect(await page.evaluate(() => window.ouaf!.warnings)).toEqual([])
+
+  // A page that is not isolated: no threaded backend to choose, and a worker asked for threads refuses to start.
+  await page.goto('/engine.html')
+  await page.waitForFunction(() => !!window.ouaf)
+  const refused = await page.evaluate(async () => {
+    const core = window.ouaf!.core
+    const env = { assetsBaseUrl: new URL('./', document.baseURI).href, warn: () => {} }
+    try {
+      const t = await core.createLiteRtFaceTracker({ threads: 2 }).create({ maxFaces: 1, blendshapes: false, analysisScale: 1 }, env)
+      t.dispose()
+      return 'started'
+    } catch (error) {
+      return String(error)
+    }
+  })
+  expect(refused).toMatch(/could not start: No wasm threads here: the worker is not cross-origin isolated/)
+})
+
 test('several faces: LiteRT.js tracks the four faces of the grid with maxFaces=4', async ({ page }) => {
   await open(page, 'source=four-faces-grid&autostart&backend=litert&maxFaces=4&filter=/filters/fixtures/dot-tint/')
   await expect.poll(async () => (await stats(page)).tracker, POLL).toMatch(/^LiteRT\.js wasm in a worker/)
