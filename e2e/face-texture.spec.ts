@@ -3,7 +3,8 @@ import { expect, test, type Page } from '@playwright/test'
 /**
  * The `faceTexture` layer (#41) on the test clips, with `filters/fixtures/face-texture`: a texture of pure green over
  * the whole UV template. The face mesh turns green, the eyes stay holes in it, mirroring and a turned head keep it
- * drawn (winding, depth), and opacity 0 leaves the image unchanged.
+ * drawn (winding, depth), and opacity 0 leaves the image unchanged. The look `split` (green over blue) checks the
+ * texture's orientation: the top of the UV template on the forehead.
  */
 
 const FILTER = '/filters/fixtures/face-texture/'
@@ -119,6 +120,45 @@ test('a mirrored source is painted the same: the winding follows the mirroring',
   await open(page, 'source=pesquet-closeup&mirror=1')
   await expect.poll(async () => check(await sample(page), painted), POLL).toBe(true)
 })
+
+/** Mean row of the pure-green and of the pure-blue pixels, as shares of the height, and their shares of the image. */
+async function halves(page: Page): Promise<{ green: number; blue: number; greenY: number; blueY: number }> {
+  const png = await page.locator('#canvas').screenshot()
+  return page.evaluate(async (bytes) => {
+    const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(bytes), (c) => c.charCodeAt(0))]))
+    const c = new OffscreenCanvas(bitmap.width, bitmap.height)
+    const ctx = c.getContext('2d')!
+    ctx.drawImage(bitmap, 0, 0)
+    const { width: W, height: H } = c
+    const d = ctx.getImageData(0, 0, W, H).data
+    let g = 0
+    let gy = 0
+    let b = 0
+    let by = 0
+    for (let p = 0; p < W * H; p++) {
+      const y = Math.floor(p / W)
+      const [r, gr, bl] = [d[p * 4]!, d[p * 4 + 1]!, d[p * 4 + 2]!]
+      if (gr > 230 && r < 30 && bl < 30) (g++, (gy += y))
+      else if (bl > 230 && r < 30 && gr < 30) (b++, (by += y))
+    }
+    return { green: g / (W * H), blue: b / (W * H), greenY: g ? gy / g / H : 0, blueY: b ? by / b / H : 0 }
+  }, png.toString('base64'))
+}
+
+for (const mirror of [false, true]) {
+  test(`the texture is upright: the top of the template on the forehead${mirror ? ' (mirrored source)' : ''}`, async ({ page }) => {
+    await open(page, `source=pesquet-closeup${mirror ? '&mirror=1' : ''}`)
+    await page.evaluate(() => window.ouaf!.engine.filters[0]!.setParam('look', 'split', { transition: 0 }))
+    await expect
+      .poll(async () => {
+        const h = await halves(page)
+        const ok = h.green > 0.005 && h.blue > 0.005 && h.greenY < h.blueY
+        if (!ok) console.log('halves', JSON.stringify(h))
+        return ok
+      }, POLL)
+      .toBe(true)
+  })
+}
 
 test('a turned head is painted', async ({ page }) => {
   await open(page, 'source=pesquet-turn')
