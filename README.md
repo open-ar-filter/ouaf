@@ -5,6 +5,8 @@ hands and voice), designed to be embedded as a library, with an open filter form
 
 - **Writing a filter**: [`AUTHORING.md`](AUTHORING.md), the authoring guide for people and AI agents
   ([`llms.txt`](llms.txt) indexes the docs for LLMs)
+- **Embedding the engine in a page**: [`docs/embedding.md`](docs/embedding.md), the guide for hosts, and the smallest
+  host page, [`examples/minimal`](examples/minimal)
 - Format specification: [`docs/spec/ouaf-v1.md`](docs/spec/ouaf-v1.md) (draft)
 - Manifest JSON Schema: [`docs/spec/ouaf-v1.schema.json`](docs/spec/ouaf-v1.schema.json) (generated — do not edit by hand)
 - TypeBox schemas and validator: [`packages/spec`](packages/spec)

@@ -16,11 +16,13 @@ npm workspaces monorepo, TypeScript only, Node >= 24.
 | `packages/core` | `@ouaf/core`: the engine (camera, scheduler, face tracking, anchors, renderer); `@ouaf/core/perf` (perf sessions, stats) and `@ouaf/core/internal` (the playground's and tools' helpers) |
 | `packages/cli` | `@ouaf/cli`: the `ouaf` command (`validate`, `pack`, `preview`, `pack-alpha`; one file per command in `src/commands/`) |
 | `packages/builtins` | `@ouaf/builtins`: built-in fonts and LUTs (`assets/`, credits in `assets/CREDITS.md`) and the `builtin:` resolver; `scripts/make.sh` rebuilds the fonts |
+| `examples/minimal` | The smallest host page (`docs/embedding.md` quotes it), built by CI; `scripts/copy-engine-files.ts` copies the engine's files |
 | `apps/playground` | Vite dev app; `spikes/*.html` are extra pages for phase 0 spikes; `scripts/fetch-models.ts` |
 | `e2e/` | Playwright browser tests, driving the playground on the test clips |
 | `test-media/` | Licensed test clips (CC BY 4.0), the reference face set `faces/` (CC0, #31), and the `make.sh` scripts that rebuild them |
 | `docs/spec/` | Format specification `ouaf-v1.md` and the generated `ouaf-v1.schema.json` |
 | `docs/decisions/`, `docs/perf/` | Design decisions and spike reports, perf session and benchmark export formats |
+| `docs/embedding.md` | The guide for hosts that embed the engine in a page |
 | `docs/privacy.md` | What leaves the device |
 | `docs/acceptance/` | AI acceptance tests (#38): the request, the source an agent wrote from `AUTHORING.md` alone, its report |
 | `filters/` | Demo filters, test fixtures, and the malicious filters of `filters/evil/` ([`SECURITY.md`](SECURITY.md)) |
@@ -63,6 +65,9 @@ listed in `e2e/coverage/browser-only.ts` and held to 80 % by the browser tests i
   together, and `AUTHORING.md` when authors see it (its examples are tested by
   `packages/cli/test/authoring-guide.test.ts`; section 14 lists what the engine does not support yet).
 - Style: match the surrounding code (2 spaces, single quotes, no semicolons, ~120 columns). No formatter.
+- A change to what hosts use (`@ouaf/core`'s API, the files under `assetsBaseUrl`, the CSP a page needs) updates
+  `docs/embedding.md` and the packages' `README.md`; their TypeScript samples are type-checked by
+  `packages/core/test/embedding-guide.test.ts`.
 - No runtime network calls or CDN loads from the engine or playground (privacy, see `docs/privacy.md`).
 - Do not add new dependencies without a reason stated in the PR. One the engine redistributes (bundled into a page or
   served next to it) gets a row in [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md), checked by `npm test`.
