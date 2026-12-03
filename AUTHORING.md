@@ -229,7 +229,8 @@ the makeup) and under every object.
 **Painted by the script**: `"src": { "canvas": "<id>" }` paints the image the script draws in that `canvas` layer,
 from its first draw, and follows its redraws (face paint that spreads, a pattern that changes with an event). Draw on
 the canvas as on the template, stretched to its square; give the canvas `"display": false` so it is not also shown
-at its anchor.
+at its anchor. The demo `filters/face-paint` does both: a face paint chosen by a parameter, and sparkles drawn by
+its script.
 
 ```json ouaf=part
 {
