@@ -131,9 +131,10 @@ unchanged.
   dedicated worker of an isolated page needs its own. `?backend=litert-threads` forces the threaded build,
   `?threads=N` its thread count, `?backend=measure` measures the backends again.
 - **Script sandbox**: the `srcdoc` sandbox works unchanged on an isolated page; the sandbox from another site
-  (`sandboxUrl`) needs COEP and CORP on its document, now in `SANDBOX_HEADERS`. Neither the sandbox nor the filter's
-  Worker becomes isolated (opaque origin): no `SharedArrayBuffer` for filter scripts (Chromium, checked by
-  `e2e/evil.spec.ts`, `evil-globals` on `?coi=1`).
+  (`sandboxUrl`) needs COEP and CORP on its document, now in `SANDBOX_HEADERS`. On Chromium neither the sandbox nor
+  the filter's Worker becomes isolated (opaque origin); Firefox isolates them, so the script runtime removes
+  `SharedArrayBuffer`, `Atomics` and `WebAssembly` in an isolated Worker. No shared memory for filter scripts either
+  way (checked by `e2e/evil.spec.ts`, `evil-globals` on `?coi=1`, in the Chromium, Firefox and WebKit security jobs).
 
 Desktop (headless Chromium 159, Linux, Intel Core Ultra 9 275HX: 8 P-cores + 16 E-cores, hardware WebGL on the
 Arrow Lake iGPU through ANGLE on OpenGL), 2026-12-03. `/engine.html?source=<clip>&autostart&adapt=0&filter=/filters/fixtures/dot-tint/`

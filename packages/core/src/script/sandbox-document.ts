@@ -51,8 +51,8 @@ export function sandboxDocument(): string {
  *
  * COEP and CORP let a cross-origin isolated page (#169: COOP and COEP, for the tracker's wasm threads) frame it: such
  * a page only loads an iframe from another site that sends both. Elsewhere they change nothing (the document loads
- * nothing but its `blob:` Worker). The sandbox does not become isolated with its host: its origin is opaque, so the
- * filter's Worker still has no `SharedArrayBuffer`.
+ * nothing but its `blob:` Worker). On Chromium the sandbox does not become isolated with its host (its origin is
+ * opaque); Firefox isolates it, and the script runtime then removes the shared memory globals (`harden`).
  */
 export const SANDBOX_HEADERS: Readonly<Record<string, string>> = {
   'Content-Type': 'text/html; charset=utf-8',

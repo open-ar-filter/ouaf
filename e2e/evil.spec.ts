@@ -142,7 +142,7 @@ test.describe('the script sandbox', () => {
       await send(page, 'attack', { target: watch.targets[0] })
       const result = await report(page)
       expect(opened(result)).toEqual([])
-      expect(Object.keys(result).length).toBeGreaterThanOrEqual(19)
+      expect(Object.keys(result).length).toBeGreaterThanOrEqual(20)
       await expectNoLeak(watch, request)
       expect(await errors(page)).toEqual([])
     })

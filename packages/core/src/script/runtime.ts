@@ -249,9 +249,17 @@ export function scriptRuntime(scope: RuntimeScope, options: RuntimeOptions): voi
     'RTCDataChannel', 'ServiceWorker',
   ]
 
+  /**
+   * Shared memory, removed when the Worker is cross-origin isolated: Firefox isolates the sandbox with a cross-origin
+   * isolated host page (#169), its opaque origin notwithstanding (Chromium does not). `WebAssembly` goes too, since a
+   * shared `WebAssembly.Memory` gives a `SharedArrayBuffer` back; the sandbox CSP forbids compiling wasm anyway.
+   */
+  const SHARED_MEMORY = ['SharedArrayBuffer', 'Atomics', 'WebAssembly']
+
   function harden(): void {
     const g = globalThis as unknown as Obj
-    for (const name of DANGEROUS) {
+    const isolated = g.crossOriginIsolated === true
+    for (const name of isolated ? [...DANGEROUS, ...SHARED_MEMORY] : DANGEROUS) {
       // Delete the property wherever it lives on the prototype chain, then shadow it, so that neither `fetch` nor
       // `Object.getPrototypeOf(self).fetch` gives it back.
       for (let o: object | null = g; o; o = Object.getPrototypeOf(o)) {
