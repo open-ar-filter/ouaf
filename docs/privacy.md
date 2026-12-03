@@ -125,8 +125,10 @@ only when a filter has a Basis-encoded KTX2 image). The meshopt decoder is bundl
 glTF models must embed their buffers and images: the engine refuses a model that points to any other file or URL.
 
 With a CSP: the Draco decoder and the Basis transcoder run in workers created from `blob:` URLs (`worker-src blob:`,
-or a `script-src` that allows it) and compile WebAssembly (`'wasm-unsafe-eval'`); glTF textures are decoded from
-`blob:` URLs (`img-src blob:`), as sticker images are.
+or a `script-src` that allows it), which inherit the page's policy, and compile WebAssembly (`'wasm-unsafe-eval'`).
+The Basis transcoder also needs `'unsafe-eval'`: its Emscripten bindings (embind) build functions from strings.
+Without it, a filter with a Basis-encoded KTX2 image does not load (today its `addFilter` never settles, instead of
+rejecting with an `AssetError`). glTF textures are decoded from their bytes (`createImageBitmap`), without any URL.
 
 ## Hosts with a strict CSP
 
@@ -136,10 +138,11 @@ What the engine needs from a page's Content-Security-Policy, directive by direct
 |---|---|---|
 | `connect-src` | the origin of `assetsBaseUrl`, and of the filter packages you load | tracking wasm and models, built-in fonts and LUTs, Draco decoder, Basis transcoder, `.ouaf` files |
 | `script-src` | `'wasm-unsafe-eval'` | face tracking (both backends), the Draco decoder and the Basis transcoder compile WebAssembly |
+| `script-src` | `'unsafe-eval'` | the Basis transcoder (KTX2 images in the Basis formats): its worker inherits the page's policy |
 | `script-src` | `'unsafe-inline' blob:` | the script sandbox (a `srcdoc` iframe inherits the page's policy); not needed with `sandboxUrl` |
 | `frame-src` | the origin of `sandboxUrl`, when set | the script sandbox served by the host |
 | `worker-src` | `blob:`, and the origin of the tracker worker's script | the script sandbox, the Draco decoder and the Basis transcoder (`blob:`), the LiteRT.js tracker |
-| `img-src` | `blob:` | SVG stickers and glTF textures, decoded from `blob:` URLs |
+| `img-src` | `blob:` | SVG stickers, decoded from `blob:` URLs |
 | `media-src` | `blob:` | video stickers (and shader video textures), played from `blob:` URLs; a video file source you pass as a `blob:` URL |
 
 The LiteRT.js tracker's worker follows the policy of its own script's response, not the page's (see the notes above):

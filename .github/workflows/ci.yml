@@ -47,6 +47,10 @@ jobs:
       - name: Build playground
         run: npm run build
 
+      - name: Build the minimal example (docs/embedding.md)
+        # Without the face models here: its copy script warns and goes on (the page runs without face tracking).
+        run: npm run build -w @ouaf/example-minimal
+
       - name: Published JSON Schema is up to date
         run: |
           npm run build:schema

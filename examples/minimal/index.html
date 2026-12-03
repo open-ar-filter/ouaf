@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!--
+      The policy of docs/embedding.md ("CSP and privacy checklist"): nothing is loaded from or sent to another origin
+      (it also blocks MediaPipe's usage metrics, docs/privacy.md). 'wasm-unsafe-eval': the face tracker and the
+      decoders compile WebAssembly; 'unsafe-inline' blob: in script-src and blob: in worker-src: the script sandbox of
+      filters with a script (not needed with `sandboxUrl`), the decoders' workers; blob: in img-src and media-src: SVG
+      and video stickers. Basis-encoded KTX2 images would also need 'unsafe-eval'.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-inline' blob:; worker-src 'self' blob:; connect-src 'self'; img-src 'self' blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'"
+    />
+    <title>Ouaf: minimal host page</title>
+    <style>
+      body { margin: 0; font-family: system-ui, sans-serif; }
+      canvas { display: block; width: 100%; max-width: 640px; aspect-ratio: 4 / 3; background: #000; }
+    </style>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <p><button id="start">Start the camera</button> <output id="status"></output></p>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

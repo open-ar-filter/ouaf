@@ -16,12 +16,14 @@ clone of the repository. Use only vocabulary from these documents: unknown prope
 - [Format specification](https://raw.githubusercontent.com/open-ar-filter/ouaf/main/docs/spec/ouaf-v1.md): normative behaviour, referenced as §n by the guide
 - [Manifest JSON Schema](https://raw.githubusercontent.com/open-ar-filter/ouaf/main/docs/spec/ouaf-v1.schema.json): exact structure, bounds and defaults of `manifest.json`
 - [Script API types](https://raw.githubusercontent.com/open-ar-filter/ouaf/main/packages/spec/src/script.ts): TypeScript types of `defineFilter`, `f`, `frame` and event payloads
+- [Embedding guide](https://raw.githubusercontent.com/open-ar-filter/ouaf/main/docs/embedding.md): for a page that runs filters with the engine (`@ouaf/core`), not for writing them: the files to serve, sources, params, events, outputs, errors, CSP
 
 ## Examples
 
 - [Filters](https://github.com/open-ar-filter/ouaf/tree/main/filters): demo filters, one folder per filter
 - [Test fixtures](https://github.com/open-ar-filter/ouaf/tree/main/filters/fixtures): one small filter per layer type (ignore the `playground:*` test layer types)
 - [A filter.ts source](https://raw.githubusercontent.com/open-ar-filter/ouaf/main/packages/cli/test/fixtures/authoring/filter.ts): the input of `ouaf pack`
+- [Minimal host page](https://github.com/open-ar-filter/ouaf/tree/main/examples/minimal): the engine on the camera with one filter, as the embedding guide explains it
 
 ## Optional
 
