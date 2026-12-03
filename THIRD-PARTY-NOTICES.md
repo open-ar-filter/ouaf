@@ -2,9 +2,10 @@
 
 Ouaf's own code is under the [Apache License 2.0](LICENSE). This file lists the third-party components that the engine
 (`@ouaf/core`) and its tools redistribute: the code a bundler puts into a page that embeds the engine, and the files a
-host serves next to it under `assetsBaseUrl` (WebAssembly runtimes, decoders, models). Versions are those of
-`package-lock.json`; `packages/core/test/third-party-notices.test.ts` fails when a dependency the engine brings into a
-page has no row here, or a row with another version.
+host serves next to it under `assetsBaseUrl` (WebAssembly runtimes, decoders, models). The version given is the one
+whose licence was checked: an update rarely changes a licence, so these versions may lag behind `package-lock.json`;
+check the licence again when a component changes its major version. `packages/core/test/third-party-notices.test.ts`
+fails when a dependency the engine brings into a page has no row here.
 
 Credited elsewhere, with their own licences:
 
@@ -32,7 +33,7 @@ its output, next to `mediapipe/`, `litert/`, `draco/`, `basis/` and `models/`.
 The JavaScript of `@ouaf/core` and of its dependencies, as a bundler (Vite for the playground, Rolldown for
 `ouaf preview`) builds it.
 
-| Component | Version | Licence | Copyright | Source |
+| Component | Checked at | Licence | Copyright | Source |
 |---|---|---|---|---|
 | three.js (`three`), with the add-ons the engine imports (`GLTFLoader`, `DRACOLoader`, `KTX2Loader`, `RoomEnvironment`, `SkeletonUtils`…) | 0.187.0 | MIT | 2010-2026 three.js authors | <https://github.com/mrdoob/three.js> |
 | meshoptimizer decoder, `three/examples/jsm/libs/meshopt_decoder.module.js` (its WebAssembly is embedded in the module) | meshoptimizer 1.1, the copy in `three` | MIT | 2016-2026 Arseny Kapoulkine | <https://github.com/zeux/meshoptimizer> |
@@ -49,7 +50,7 @@ The files a host serves under `assetsBaseUrl` (see `EngineOptions` in `packages/
 playground serves them in `apps/playground/vite.config.ts`, `ouaf preview` in `packages/cli/src/preview.ts`). The
 engine fetches them from the page's host only, never from a third party (`docs/privacy.md`).
 
-| Path | Files | Component | Version | Licence | Source |
+| Path | Files | Component | Checked at | Licence | Source |
 |---|---|---|---|---|---|
 | `mediapipe/wasm/` | `vision_wasm_internal.{js,wasm}`, `vision_wasm_module_internal.{js,wasm}`, from `@mediapipe/tasks-vision/wasm/` | MediaPipe Tasks Vision runtime, Google | as `@mediapipe/tasks-vision` above | Apache-2.0 | see above |
 | `litert/wasm/` | `litert_wasm_internal.{js,wasm}`, `litert_wasm_compat_internal.{js,wasm}`, from `@litertjs/core/wasm/` | LiteRT.js runtime, Google | as `@litertjs/core` above | Apache-2.0 | see above |
