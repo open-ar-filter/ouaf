@@ -108,6 +108,12 @@ The page's CSP must allow it in `frame-src`, and no longer needs `script-src 'un
 ([`docs/privacy.md`](docs/privacy.md)). Measured by [`e2e/sandbox.spec.ts`](e2e/sandbox.spec.ts): it starts as fast
 as the `srcdoc` sandbox (about 40 ms on Chromium, a few ms more).
 
+A cross-origin isolated page (COOP and COEP, which give the face tracker wasm threads,
+[#169](https://github.com/open-ar-filter/ouaf/issues/169)) frames a document from another site only if it sends COEP
+and CORP: `SANDBOX_HEADERS` includes both. The sandbox does not become isolated with the page, `srcdoc` or hosted:
+its origin is opaque, so a filter's script gets no `SharedArrayBuffer`, hence no high-resolution timer built on it
+(Chromium; `evil-globals` and `evil-network` also run on an isolated page).
+
 What it does for memory ([#181](https://github.com/open-ar-filter/ouaf/issues/181)): a browser that isolates the
 sandbox's site runs it in a process of its own, so a script that reaches V8's heap limit crashes that process, not the
 page. Desktop Chrome already does so for the `srcdoc` sandbox. Chrome Android does not, for either:

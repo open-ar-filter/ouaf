@@ -16,4 +16,9 @@ describe('sandbox document (#181)', () => {
     expect(csp).toContain(SANDBOX_CSP)
     expect(SANDBOX_HEADERS['Content-Type']).toMatch(/^text\/html/)
   })
+
+  it('may be framed by a cross-origin isolated page (#169)', () => {
+    expect(SANDBOX_HEADERS['Cross-Origin-Embedder-Policy']).toBe('require-corp')
+    expect(SANDBOX_HEADERS['Cross-Origin-Resource-Policy']).toBe('cross-origin')
+  })
 })

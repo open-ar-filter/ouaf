@@ -17,8 +17,9 @@
  * resolution is ignored: the crops are taken from the full frame on the GPU, whose cost does not depend on its size.
  *
  * Files, under `assetsBaseUrl`: `litert/wasm/litert_wasm_internal.{js,wasm}` (or the `_compat_` build where relaxed
- * SIMD is missing) from `@litertjs/core/wasm`, and `models/face_detector.tflite`, `models/face_landmarks_detector.tflite`,
- * `models/face_blendshapes.tflite` (extracted from `face_landmarker.task`). Nothing else is fetched (docs/privacy.md).
+ * SIMD is missing; `litert_wasm_threaded_internal.{js,wasm}` with `threads` > 1) from `@litertjs/core/wasm`, and
+ * `models/face_detector.tflite`, `models/face_landmarks_detector.tflite`, `models/face_blendshapes.tflite` (extracted
+ * from `face_landmarker.task`). Nothing else is fetched (docs/privacy.md).
  */
 import { estimateFacePose } from '../anchoring/face-pose.ts'
 import { BLENDSHAPES_STRIDE, LANDMARKS_STRIDE, MATRIX_STRIDE, type FaceFrame, type TrackerInput } from '../face.ts'
@@ -53,6 +54,13 @@ export interface LiteRtTrackerOptions {
    * once the page has the previous result (to measure what the queue gains).
    */
   queue?: boolean
+  /**
+   * Wasm threads per model (#169). 1 (default): LiteRT.js's single-threaded build, which needs no cross-origin
+   * isolation. More: its threaded build (`litert_wasm_threaded_internal.{js,wasm}`), which needs a cross-origin
+   * isolated page and worker (COOP `same-origin`, COEP `require-corp` or `credentialless`); the tracker fails to open
+   * elsewhere.
+   */
+  threads?: number
   /** Starts the worker. Default: the module worker `face.worker.ts` next to this file. Tests pass a fake. */
   createWorker?: () => Worker
 }
@@ -131,7 +139,7 @@ export async function openLiteRtTracker(config: TrackerConfig, env: TrackerEnv, 
         }
       }
       const assetsBaseUrl = new URL(env.assetsBaseUrl, typeof location === 'undefined' ? undefined : location.href).href
-      worker.postMessage({ type: 'init', assetsBaseUrl, crop: options.crop ?? 'gpu', readback: options.readback ?? 'async' } satisfies ToWorker)
+      worker.postMessage({ type: 'init', assetsBaseUrl, crop: options.crop ?? 'gpu', readback: options.readback ?? 'async', threads: options.threads ?? 1 } satisfies ToWorker)
     })
   } catch (err) {
     worker.terminate()
@@ -141,6 +149,7 @@ export async function openLiteRtTracker(config: TrackerConfig, env: TrackerEnv, 
   for (const w of ready.warnings) env.warn(w, undefined, 'tracker-fallback')
   const tracker = new LiteRtFrameTracker(worker, ready.crop, transfer, config, env, options.queue ?? true, options.frames ?? 'track')
   tracker.readback = ready.readback
+  tracker.threads = ready.threads ?? 1
   return tracker
 }
 
@@ -174,6 +183,8 @@ export class LiteRtFrameTracker implements FrameTracker {
   readonly transfer: FrameTransfer
   /** WebGL2 crops' readback in use (`LiteRtTrackerOptions.readback`). */
   readback: Readback = 'sync'
+  /** Wasm threads per model in the worker (`LiteRtTrackerOptions.threads`). */
+  threads = 1
   /** Media time and size of the recent frames: an async readback's result describes an earlier frame. */
   readonly #recent = new Map<number, { mediaTime: number; width: number; height: number }>()
   /** Mean time per result of each step (`LiteRtTimings`). */
@@ -240,7 +251,8 @@ export class LiteRtFrameTracker implements FrameTracker {
   get description(): string {
     const frames = this.#streamTrack ? 'camera track' : this.transfer === 'videoframe' ? 'VideoFrame' : 'ImageBitmap'
     const crops = this.crop === 'gpu' ? (this.readback === 'async' ? 'WebGL2 crops read back async' : 'WebGL2 crops') : '2D-canvas crops'
-    return `LiteRT.js wasm in a worker, ${crops}, ${frames}${this.#queue ? '' : ', no queue'}`
+    const threads = this.threads > 1 ? ` (${this.threads} threads)` : ''
+    return `LiteRT.js wasm${threads} in a worker, ${crops}, ${frames}${this.#queue ? '' : ', no queue'}`
   }
 
   /** Runs on the newest frame as soon as the previous run completes: the main thread is not blocked meanwhile. */

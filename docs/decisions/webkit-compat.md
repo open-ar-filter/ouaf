@@ -82,8 +82,9 @@ has none, so the worker variants that need it (#6 worker, #83 GPU crops in the w
    module a worker imports, not only of the worker script: `Refused to load '…/litert-pipeline.ts' worker because of
    Cross-Origin-Embedder-Policy`. The dev server now sends COOP/COEP/CORP on worker imports (`Sec-Fetch-Dest:
    worker` from a module). The build bundles each worker into one script, so it was not affected (checked with
-   `vite preview`). Removed with the spike in #165: no playground page is cross-origin isolated any more (wasm
-   threads for the engine's tracker: #169).
+   `vite preview`). Removed with the spike in #165; back in #169 for `/engine.html?coi=1` (wasm threads for the
+   engine's tracker): COEP on every worker script request (`Sec-Fetch-Dest: worker`), whatever the page. Not checked
+   on WebKit yet for #169: the local WebKit build crashes on the playground's pages with a clip.
 3. **`crossOriginIsolated` in a worker of a non-isolated page.** WebKit reports `true` there (from the worker
    script's own headers) while `SharedArrayBuffer` is missing, so the worker tried the threaded build. The worker now
    requires both before using threads.

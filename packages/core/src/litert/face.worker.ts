@@ -6,8 +6,12 @@
  * throws in module workers. The script is fetched first (asynchronously, the build chosen as LiteRT.js would) and
  * `importScripts` is replaced, for the duration of the load, by an indirect `eval` of that text in the global scope,
  * which is what `importScripts` does. `Module.locateFile` (Emscripten's own hook) points it at the `.wasm` next to
- * the script, since in a worker it would resolve it against this worker's URL. Single-threaded build only: no
- * pthread workers to redirect (the spike's third shim).
+ * the script, since in a worker it would resolve it against this worker's URL.
+ *
+ * Threaded build (`InitMessage.threads` > 1, #169), only where this worker is cross-origin isolated: its pthreads are
+ * nested workers that the Emscripten script starts on its own URL, which it takes from `self.location` (this worker's
+ * script). `Worker` is wrapped so that workers named `em-pthread` load the Emscripten script instead (the spike's
+ * third shim); they are classic workers, where it runs as is.
  */
 import { supportsFeature } from '@litertjs/core'
 import { createPipeline, createPipelineResult, type Pipeline } from './pipeline.ts'
@@ -20,6 +24,8 @@ interface WorkerScope {
   addEventListener(type: 'message', listener: (e: MessageEvent<ToWorker>) => void): void
   importScripts?: (...urls: string[]) => void
   Module?: { locateFile(path: string): string }
+  Worker?: typeof Worker
+  crossOriginIsolated?: boolean
 }
 const scope = self as unknown as WorkerScope
 const post = (message: FromWorker, transfer: Transferable[] = []) => scope.postMessage(message, transfer)
@@ -107,10 +113,21 @@ function streamMismatch(frame: VideoFrame, width: number, height: number): strin
   return undefined
 }
 
+/**
+ * Why LiteRT.js's threaded build cannot run here, if so. WebKit reports `crossOriginIsolated` from the worker script's
+ * own headers, true in a worker of a page that is not isolated, which has no `SharedArrayBuffer` (webkit-compat.md).
+ */
+async function threadsUnavailable(): Promise<string | undefined> {
+  if (scope.crossOriginIsolated !== true || typeof SharedArrayBuffer !== 'function') return 'the worker is not cross-origin isolated (COOP and COEP headers)'
+  if (typeof scope.Worker !== 'function') return 'workers cannot start workers in this browser'
+  if (!(await supportsFeature('relaxedSimd'))) return 'the threaded build needs relaxed SIMD'
+  return undefined
+}
+
 /** Makes `loadLiteRt` work in a module worker (see above); returns the URL to give it. */
-async function prepareLoader(assetsBaseUrl: string): Promise<{ url: string; restore(): void }> {
+async function prepareLoader(assetsBaseUrl: string, threaded: boolean): Promise<{ url: string; restore(): void }> {
   const base = new URL('litert/wasm/', assetsBaseUrl).href
-  const name = (await supportsFeature('relaxedSimd')) ? 'litert_wasm_internal.js' : 'litert_wasm_compat_internal.js'
+  const name = threaded ? 'litert_wasm_threaded_internal.js' : (await supportsFeature('relaxedSimd')) ? 'litert_wasm_internal.js' : 'litert_wasm_compat_internal.js'
   const url = new URL(name, base).href
   const res = await fetch(url)
   if (!res.ok || res.headers.get('content-type')?.includes('text/html')) throw new Error(`Could not download ${url}: HTTP ${res.status}.`)
@@ -124,6 +141,15 @@ async function prepareLoader(assetsBaseUrl: string): Promise<{ url: string; rest
     }
   }
   scope.Module = { locateFile: (path: string) => new URL(path, base).href }
+  // Kept for the worker's life: pthreads may start after the load. No other worker is started here.
+  if (threaded && scope.Worker) {
+    const NativeWorker = scope.Worker
+    scope.Worker = class extends NativeWorker {
+      constructor(script: string | URL, options?: WorkerOptions) {
+        super(options?.name === 'em-pthread' ? url : script, options)
+      }
+    }
+  }
   return {
     url,
     restore() {
@@ -150,13 +176,16 @@ async function init(msg: InitMessage): Promise<void> {
       pending.push('No WebGL2 on OffscreenCanvas in workers here: face crops on a 2D canvas (slower).')
       crop = 'canvas'
     }
-    const loader = await prepareLoader(msg.assetsBaseUrl)
+    const threads = Math.max(1, Math.trunc(msg.threads) || 1)
+    const unavailable = threads > 1 ? await threadsUnavailable() : undefined
+    if (unavailable) throw new Error(`No wasm threads here: ${unavailable}.`)
+    const loader = await prepareLoader(msg.assetsBaseUrl, threads > 1)
     try {
-      pipeline = await createPipeline({ assetsBaseUrl: msg.assetsBaseUrl, crop, readback: msg.readback, liteRtUrl: loader.url }, (w) => pending.push(w))
+      pipeline = await createPipeline({ assetsBaseUrl: msg.assetsBaseUrl, crop, readback: msg.readback, liteRtUrl: loader.url, threads }, (w) => pending.push(w))
     } finally {
       loader.restore()
     }
-    post({ type: 'ready', crop: pipeline.crop, readback: pipeline.readback, warnings: pending.splice(0) })
+    post({ type: 'ready', crop: pipeline.crop, readback: pipeline.readback, threads, warnings: pending.splice(0) })
   } catch (err) {
     post({ type: 'error', message: errorText(err) })
   }

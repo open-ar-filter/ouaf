@@ -14,8 +14,8 @@
  * Crops on WebGL2 (`gpu-crop.ts`: only the crop is read back) or on a 2D canvas (the whole frame goes through the
  * CPU: slow on phones, the fallback where a worker has no WebGL2, see docs/decisions/webkit-compat.md).
  *
- * Single-threaded wasm build of LiteRT.js: no cross-origin isolation needed, and faster than 4 threads in a worker on
- * both phones measured (face-runtime.md).
+ * Single-threaded wasm build of LiteRT.js by default: no cross-origin isolation needed, and faster than 4 threads in a
+ * worker on both phones measured (face-runtime.md). The threaded build (`threads`) where the worker is isolated (#169).
  */
 import { loadAndCompile, loadLiteRt, Tensor, type CompiledModel } from '@litertjs/core'
 import { BLENDSHAPES_STRIDE, LANDMARK_COUNT, LANDMARKS_STRIDE } from '../face.ts'
@@ -58,6 +58,11 @@ export interface PipelineOptions {
   crop: Crop
   /** The LiteRT.js script to load (default: the single-threaded build chosen by LiteRT.js under `litert/wasm/`). */
   liteRtUrl?: string
+  /**
+   * XNNPACK threads per model (default 1). More than 1 needs LiteRT.js's threaded build (`liteRtUrl`), hence a
+   * cross-origin isolated worker (#169).
+   */
+  threads?: number
   /**
    * GPU crops only. `async` (the tracker's default): the crops of frame N are read back into pixel buffers while the
    * landmark model runs on frame N − 1, so that the worker does not stall on the GPU (Redmi Note 11S's Mali-G57: the
@@ -181,7 +186,7 @@ async function runModel(model: CompiledModel, input: Float32Array, shape: number
 
 let liteRt: Promise<unknown> | undefined
 
-/** Loads the single-threaded LiteRT.js wasm once. */
+/** Loads the LiteRT.js wasm once (single-threaded unless `liteRtUrl` names the threaded build). */
 function ensureLiteRt(options: PipelineOptions): Promise<unknown> {
   liteRt ??= loadLiteRt(options.liteRtUrl ?? new URL('litert/wasm/', options.assetsBaseUrl).href, { threads: false, jspi: false })
   return liteRt
@@ -190,15 +195,16 @@ function ensureLiteRt(options: PipelineOptions): Promise<unknown> {
 /** Loads the runtime and the three models. `warn` receives the fallbacks taken. */
 export async function createPipeline(options: PipelineOptions, warn: (message: string) => void): Promise<Pipeline> {
   await ensureLiteRt(options)
+  const threads = options.threads ?? 1
   const compile = async (name: (typeof LITERT_MODELS)[number]) => {
     const bytes = await fetchBytes(new URL(`models/${name}.tflite`, options.assetsBaseUrl).href)
     try {
-      return await loadAndCompile(fixDynamicBatch(bytes, [LANDMARKS_SIZE, LANDMARKS_SIZE, 3]), { accelerator: 'wasm' })
+      return await loadAndCompile(fixDynamicBatch(bytes, [LANDMARKS_SIZE, LANDMARKS_SIZE, 3]), { accelerator: 'wasm', ...(threads > 1 ? { cpuOptions: { numThreads: threads } } : {}) })
     } catch (err) {
       throw new Error(`Could not compile the face model ${name}.tflite.`, { cause: err })
     }
   }
-  // One after the other: the wasm runtime is single-threaded anyway.
+  // One after the other: they share one wasm runtime.
   const detector = await compile('face_detector')
   const landmarker = await compile('face_landmarks_detector')
   const blendshaper = await compile('face_blendshapes')

@@ -53,7 +53,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function open(options: { crop?: 'gpu' | 'canvas'; warnings?: string[] } = {}) {
+async function open(options: { crop?: 'gpu' | 'canvas'; warnings?: string[]; threads?: number } = {}) {
   vi.stubGlobal('Worker', function Worker() {})
   vi.stubGlobal('VideoFrame', FakeVideoFrame)
   const worker = new FakeWorker()
@@ -67,9 +67,10 @@ async function open(options: { crop?: 'gpu' | 'canvas'; warnings?: string[] } = 
       codes.push(code)
     },
   }
-  const opening = openLiteRtTracker(CONFIG, env, { createWorker: () => worker as unknown as Worker })
-  expect(worker.posted[0]!.message).toEqual({ type: 'init', assetsBaseUrl: 'https://example.test/app/', crop: 'gpu', readback: 'async' })
-  worker.reply({ type: 'ready', crop: options.crop ?? 'gpu', readback: 'sync', warnings: options.warnings ?? [] })
+  const threads = options.threads ?? 1
+  const opening = openLiteRtTracker(CONFIG, env, { createWorker: () => worker as unknown as Worker, ...(options.threads ? { threads } : {}) })
+  expect(worker.posted[0]!.message).toEqual({ type: 'init', assetsBaseUrl: 'https://example.test/app/', crop: 'gpu', readback: 'async', threads })
+  worker.reply({ type: 'ready', crop: options.crop ?? 'gpu', readback: 'sync', threads, warnings: options.warnings ?? [] })
   const tracker = await opening
   return { tracker, worker, warnings, codes }
 }
@@ -139,6 +140,13 @@ describe('LiteRtFrameTracker (page side of the worker)', () => {
     expect(out.matrices.subarray(0, 16)).toEqual(matrix)
     expect(tracker.timings).toMatchObject({ toWorkerMs: 1, workerMs: 8, cropMs: 3, landmarksMs: 7, blendshapesMs: 1, detectMs: 0 })
     expect(warnings).toEqual([])
+  })
+
+  it('asks the worker for wasm threads, and says how many it runs (#169)', async () => {
+    const { tracker, worker } = await open({ threads: 4 })
+    expect(worker.posted[0]!.message).toMatchObject({ type: 'init', threads: 4 })
+    expect(tracker.threads).toBe(4)
+    expect(tracker.description).toBe('LiteRT.js wasm (4 threads) in a worker, WebGL2 crops, VideoFrame')
   })
 
   it('skips blendshapes when the engine does not want them, and forgets the face on reset', async () => {

@@ -58,7 +58,10 @@ by Vite on a phone connected to the same network, accept the certificate warning
 
 The built-in face tracker has two backends, and picks one by measuring them on the device's first frames (spec
 §16.4): our own pipeline on [LiteRT.js](https://www.npmjs.com/package/@litertjs/core) in a worker, tried first, and
-MediaPipe Tasks (FaceLandmarker) on the main thread. Both are self-hosted: nothing is loaded from a CDN at runtime.
+MediaPipe Tasks (FaceLandmarker) on the main thread. On a cross-origin isolated page, LiteRT.js with wasm threads is
+measured too (`/engine.html?coi=1` sends the page with the COOP and COEP headers that isolate it; see
+[`face-runtime.md`](docs/decisions/face-runtime.md#wasm-threads-in-the-engine-169)). Both are self-hosted: nothing is
+loaded from a CDN at runtime.
 The playground serves their wasm files under `/litert/wasm/` and `/mediapipe/wasm/`, and the models under `/models/`
 (in dev and in the build). The models are not committed: `npm run fetch-models` downloads MediaPipe's
 `face_landmarker.task`, checks its SHA-256, extracts the TFLite models LiteRT.js runs from it, and stores them in

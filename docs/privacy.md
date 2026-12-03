@@ -48,7 +48,8 @@ The built-in face tracker chooses between two runtimes by measuring them on the 
 [`device-adaptation.md`](decisions/device-adaptation.md#backend-benchmark-spec-164)):
 
 - **our own pipeline on [LiteRT.js](https://www.npmjs.com/package/@litertjs/core)** (`@litertjs/core`, 2.6.0), in a
-  worker: it loads `litert/wasm/litert_wasm_internal.{js,wasm}` (or the `_compat_` build where relaxed SIMD is missing)
+  worker: it loads `litert/wasm/litert_wasm_internal.{js,wasm}` (or the `_compat_` build where relaxed SIMD is missing;
+  on a cross-origin isolated page, also the `_threaded_` build, whose threads are workers started from the same file)
   and `models/face_detector.tflite`, `models/face_landmarks_detector.tflite`, `models/face_blendshapes.tflite` from
   `assetsBaseUrl`, and sends nothing anywhere (checked by `e2e/litert-tracker.spec.ts`: no request leaves the page's
   origin);
@@ -106,6 +107,10 @@ Notes:
   compiles WebAssembly (`'wasm-unsafe-eval'`) and evaluates LiteRT.js's Emscripten script with an indirect `eval`
   (LiteRT.js 2.6.0 loads it with `importScripts`, which module workers do not have): a `script-src` on the worker
   script's response must allow `'unsafe-eval'`. Without it the tracker falls back to MediaPipe, with a warning.
+- With wasm threads (cross-origin isolated pages only, #169), that worker starts LiteRT.js's threads as workers on
+  `litert/wasm/litert_wasm_threaded_internal.js`: a `worker-src` on the worker script's response must allow the origin
+  of `assetsBaseUrl`. Without it the threaded backend cannot start and the single-threaded one is kept (not tested
+  with a strict CSP yet: the failure may only show after the tracker's start timeout, 60 s).
 
 ### Checking
 

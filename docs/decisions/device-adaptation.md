@@ -189,6 +189,13 @@ once (`WEBGL_lose_context`) rather than at garbage collection. During the benchm
 governor waits. A file source stops it (its results must not depend on timing); it runs again on the next live
 source. A tracker that breaks while running (the worker died) is replaced by the next one that opens.
 
+On a cross-origin isolated page (`crossOriginIsolated` and `SharedArrayBuffer`), a fourth backend: LiteRT.js with
+wasm threads in its worker (`LiteRT-threads`, 2 threads, #169). It is measured like the others, never started first
+(the single-threaded build stays the default), and its median is multiplied by 1.1 (`THREADS_WEIGHT`): threads that
+win a 2 s benchmark can lose over minutes on a phone (#83's Redmi Note 11S: 4 threads in the worker fell from
+16.4 to 8.8 Hz over 5 min, one thread held 14.6 Hz). Elsewhere the backend does not exist, and a page that is not
+isolated is unchanged. See [`face-runtime.md`](face-runtime.md#wasm-threads-in-the-engine-169).
+
 Measured one after the other rather than in turns: in turns, MediaPipe's GPU delegate left work on the GPU that the
 worker's crops waited for, and the worker lost its eager scheduling (LiteRT.js measured 45–49 ms per result instead of
 17–20 on the desktop). The trade-off: a change of content or load during the 2 s affects the backends unequally (on
@@ -196,8 +203,8 @@ worker's crops waited for, and the worker lost its eager scheduling (LiteRT.js m
 
 Cache: `localStorage`, key `ouaf:tracker-backend:<engine version>:<tracker id>` (`face` for the built-in tracker),
 value `{ backend, measuredMs, userAgent, at }`; ignored when the browser's user agent changed. Never transmitted (§15,
-`docs/privacy.md`). `EngineOptions.trackerBackend` forces a backend (`litert`, `GPU`, `CPU`, any case; on
-`/engine.html`: `?backend=`).
+`docs/privacy.md`). `EngineOptions.trackerBackend` forces a backend (`litert`, `litert-threads` where it exists, `GPU`,
+`CPU`, any case; on `/engine.html`: `?backend=`).
 
 Headless Chromium with a software GPU (SwiftShader), desktop: GPU 65–80 ms, CPU 20–23 ms per frame → CPU. The
 Redmi Note 11S measured by hand in #83 (MediaPipe: GPU ≈ 134 ms, CPU ≈ 67 ms) should also pick the CPU among
