@@ -6,7 +6,7 @@ author needs, from a text above the head to a scripted mini-game; the details li
 [JSON Schema](docs/spec/ouaf-v1.schema.json). If this guide and the spec disagree, the spec wins; if the spec and the
 schema disagree on structure, the schema wins.
 
-The format is a draft (`1.0.0-draft.3`: its open items may change defaults and limits, not the structure of a
+The format is a draft (`1.0.0-draft.4`: its open items may change defaults and limits, not the structure of a
 manifest) and the tools are not published yet: today you write filters in a clone of this repository. Every complete
 example below is checked by the unit tests (`packages/cli/test/authoring-guide.test.ts`).
 Section 14 lists what is specified but not available yet; this guide only promises what works today.
@@ -217,13 +217,28 @@ template**, [`docs/spec/face-uv-template.svg`](docs/spec/face-uv-template.svg) (
 canvas to keep its proportions. The template shows the face
 from the front, the person's right on the left. Transparent pixels leave the face as it is; the eyes and the inside
 of the mouth (red on the template) are never painted, so the eyes and teeth show through. `src` (required: an
-image, spritesheet or video asset, `{ pick }`, or a param: section 7), `blend` (`normal`, `add`, `multiply`,
+image, spritesheet or video asset, `{ pick }`, a canvas (below), or a param: section 7), `blend` (`normal`, `add`, `multiply`,
 `screen`; `multiply` keeps the skin's shading under makeup), `faces`, `loop`, `autoplay`, `rate` as for a sticker.
 Not anchored (no `anchor`, `offset`, `size`); needs `requires.face`. Drawn under the warps (a bulge also deforms
 the makeup) and under every object.
 
 ```json ouaf=layer
 { "type": "faceTexture", "src": "assets/makeup.png", "blend": "multiply", "opacity": 0.8 }
+```
+
+**Painted by the script**: `"src": { "canvas": "<id>" }` paints the image the script draws in that `canvas` layer,
+from its first draw, and follows its redraws (face paint that spreads, a pattern that changes with an event). Draw on
+the canvas as on the template, stretched to its square; give the canvas `"display": false` so it is not also shown
+at its anchor.
+
+```json ouaf=part
+{
+  "layers": [
+    { "id": "paint", "type": "canvas", "width": 256, "height": 256, "fps": 10, "display": false },
+    { "type": "faceTexture", "src": { "canvas": "paint" }, "blend": "multiply" }
+  ],
+  "script": { "entry": "script.js", "draw": ["paint"] }
+}
 ```
 
 ### `warp`
@@ -259,7 +274,8 @@ boolean, `[x, y]`, `[x, y, z]` or color; each bindable; 32 max), `textures` (nam
 
 A Canvas 2D image drawn by the script's `draw.<id>` function (section 10): `id` (required), `width`, `height`
 (pixels, 16–2048, required), `size` (displayed height in anchor units, default 1, bindable), `fps` (maximum redraws
-per second of media time, default 30; `0`: only the first time and after `invalidate()`). Keep it small and `fps`
+per second of media time, default 30; `0`: only the first time and after `invalidate()`), `display` (default `true`;
+`false`: not shown by itself, only painted on the face by a `faceTexture`, see above). Keep it small and `fps`
 low: each redraw is uploaded to the GPU, and a hidden canvas (`visible: false`) is still drawn at `fps`: for an
 effect that shows now and then, use `fps: 0` and call `invalidate()` from a timer while it is shown. Text uses the
 fonts declared in `assets` by their name (section 10). The width follows `width / height`; what falls outside the
@@ -810,7 +826,7 @@ then `→` a hint. Fix errors first; warnings do not block (unless `--strict`). 
 | `asset-accept`, `asset-kind`, `binding-map-unexpected`, `binding-map-missing` | an asset param whose `accept` lists a type the property cannot show (`video/mp4` for a sticker); a `map` value of the wrong kind (a model for a sticker); `map` on an asset param; a `select` option without a `map` entry (warning) | follow the hint: it lists the accepted types; map every option to an asset the property shows (section 7) |
 | `unknown-data-path`, `binding-range`, `binding-map-required`, `binding-map-key` | wrong `bind` path; `range` without `to`; data bound without `map` to a property of another type (a number into a color, a vector or `visible`; plugin text into a color), or a `select` param bound to an asset property without `map`; a `map` key that never matches (`"1.0"` for a number, a key that is not an option) | use a path of section 8; give both `range` and `to`; add `map` from data (or param) values to property values; write the key the hint gives (`"1"`) |
 | `unknown-event`, `not-tunable` | wrong event name; `threshold` on an event that has none | names of section 9 |
-| `duplicate-id`, `missing-id`, `unknown-layer`, `not-canvas`, `canvas-not-drawn` | layer ids; a canvas needs an `id` and a `draw.<id>` function | give unique ids; add the draw function |
+| `duplicate-id`, `missing-id`, `unknown-layer`, `not-canvas`, `canvas-not-drawn`, `canvas-not-shown` | layer ids; a canvas needs an `id` and a `draw.<id>` function; `src: { "canvas" }` names a canvas layer; a canvas with `display: false` is the source of a `faceTexture` | give unique ids; add the draw function; fix the id, or remove `display: false` |
 | `shader-version`, `shader-main`, `shader-no-effect`, `shader-name` | `#version`, `main()`, no `effect()`, a reserved uniform name | write only `vec4 effect(vec2 uv)`; rename the uniform |
 | `shader-uniform` | a `uniforms` value with no GLSL type (a `map` mixing types, a string) | bind a number, boolean, vec2, vec3 or color |
 | `glsl` | the shader does not compile (line in the `.frag` file) | fix the GLSL at that line: types are strict (`2.0`, not `2`), `ouaf_sample` returns a `vec4` |

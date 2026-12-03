@@ -4,14 +4,15 @@ import { expect, test, type Page } from '@playwright/test'
  * The `faceTexture` layer (#41) on the test clips, with `filters/fixtures/face-texture`: a texture of pure green over
  * the whole UV template. The face mesh turns green, the eyes stay holes in it, mirroring and a turned head keep it
  * drawn (winding, depth), and opacity 0 leaves the image unchanged. The look `split` (green over blue) checks the
- * texture's orientation: the top of the UV template on the forehead.
+ * texture's orientation: the top of the UV template on the forehead. `filters/fixtures/face-texture-canvas` paints the
+ * same halves drawn by the script in a canvas layer that is not displayed (`src: { "canvas": … }`, `display: false`).
  */
 
 const FILTER = '/filters/fixtures/face-texture/'
 const POLL = { timeout: 30_000, intervals: [250, 500, 1000] }
 
-async function open(page: Page, query: string): Promise<void> {
-  await page.goto(`/engine.html?autostart&filter=${FILTER}&${query}`)
+async function open(page: Page, query: string, filter = FILTER): Promise<void> {
+  await page.goto(`/engine.html?autostart&filter=${filter}&${query}`)
   await page.waitForFunction(() => (window.ouaf?.stats?.faces ?? 0) > 0 || (window.ouaf?.errors.length ?? 0) > 0, undefined, { timeout: 60_000 })
   expect(await page.evaluate(() => window.ouaf!.errors)).toEqual([])
 }
@@ -121,8 +122,11 @@ test('a mirrored source is painted the same: the winding follows the mirroring',
   await expect.poll(async () => check(await sample(page), painted), POLL).toBe(true)
 })
 
-/** Mean row of the pure-green and of the pure-blue pixels, as shares of the height, and their shares of the image. */
-async function halves(page: Page): Promise<{ green: number; blue: number; greenY: number; blueY: number }> {
+/**
+ * Mean row of the pure-green and of the pure-blue pixels, as shares of the height, their shares of the image, and the
+ * number of them in the top third of the image.
+ */
+async function halves(page: Page): Promise<{ green: number; blue: number; greenY: number; blueY: number; top: number }> {
   const png = await page.locator('#canvas').screenshot()
   return page.evaluate(async (bytes) => {
     const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(bytes), (c) => c.charCodeAt(0))]))
@@ -135,13 +139,16 @@ async function halves(page: Page): Promise<{ green: number; blue: number; greenY
     let gy = 0
     let b = 0
     let by = 0
+    let top = 0
     for (let p = 0; p < W * H; p++) {
       const y = Math.floor(p / W)
       const [r, gr, bl] = [d[p * 4]!, d[p * 4 + 1]!, d[p * 4 + 2]!]
       if (gr > 230 && r < 30 && bl < 30) (g++, (gy += y))
       else if (bl > 230 && r < 30 && gr < 30) (b++, (by += y))
+      else continue
+      if (y < H / 3) top++
     }
-    return { green: g / (W * H), blue: b / (W * H), greenY: g ? gy / g / H : 0, blueY: b ? by / b / H : 0 }
+    return { green: g / (W * H), blue: b / (W * H), greenY: g ? gy / g / H : 0, blueY: b ? by / b / H : 0, top }
   }, png.toString('base64'))
 }
 
@@ -159,6 +166,20 @@ for (const mirror of [false, true]) {
       .toBe(true)
   })
 }
+
+test('a canvas drawn by the script is painted upright, and not displayed by itself', async ({ page }) => {
+  await open(page, 'source=pesquet-closeup', '/filters/fixtures/face-texture-canvas/')
+  await expect
+    .poll(async () => {
+      const h = await halves(page)
+      const ok = h.green > 0.005 && h.blue > 0.005 && h.greenY < h.blueY
+      if (!ok) console.log('halves', JSON.stringify(h))
+      return ok
+    }, POLL)
+    .toBe(true)
+  // Displayed, the canvas would be a square at the top of the image (its screen anchor), far above the face.
+  expect((await halves(page)).top).toBe(0)
+})
 
 test('a turned head is painted', async ({ page }) => {
   await open(page, 'source=pesquet-turn')

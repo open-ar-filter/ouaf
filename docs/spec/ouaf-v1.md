@@ -1,6 +1,6 @@
 # Ouaf v1 — Open Universal AR Filter format
 
-**Status**: draft `1.0.0-draft.3` (2026-12-03). The reference engine (`packages/core`) implements this document but
+**Status**: draft `1.0.0-draft.4` (2026-12-03). The reference engine (`packages/core`) implements this document but
 for the parts listed in [`AUTHORING.md` section 14](../../AUTHORING.md#14-not-available-yet). The format stays a
 draft until the items of [Appendix C](#appendix-c--open-items) are settled
 ([#244](https://github.com/open-ar-filter/ouaf/issues/244)); they need measurements on more faces and devices, and
@@ -206,11 +206,11 @@ where they are when the layer is shown again. When they start is given by each t
 | `text` | Text (emoji included) | `text`*, `size`, `font` (asset or `{ param }`), `color`, `outline`, `shadow`, `align`, `maxWidth`, `lineHeight` |
 | `sticker` | Image, spritesheet or video | `src` (asset, `{ pick }` or `{ param }`), `size`, `blend`, `loop`, `autoplay`, `rate` |
 | `model` | 3D object | `src` (glTF, `{ pick }`, `{ shape }` or `{ param }`), `scale`, `fit`, `animation`, `loop`, `occlusion` |
-| `faceTexture` | Image painted on the face (makeup, face paint) | `src` (asset, `{ pick }` or `{ param }`), `blend`, `faces`, `loop`, `autoplay`, `rate` |
+| `faceTexture` | Image painted on the face (makeup, face paint) | `src` (asset, `{ pick }`, `{ canvas }` or `{ param }`), `blend`, `faces`, `loop`, `autoplay`, `rate` |
 | `warp` | Deformation | `kind` (`bulge`, `pinch`, `swirl`, `stretch`), `anchor` (one or more), `radius`, `strength`, `direction`, `faces` |
 | `color` | Color grading | `lut` (asset or `{ param }`), `intensity`, `brightness`, `contrast`, `saturation`, `temperature`, `tint`, `vignette`, `grain`, `region` |
 | `shader` | GLSL effect | `src`, `stage` (`background`, `face`, `post`), `uniforms`, `textures` |
-| `canvas` | Canvas 2D drawing by the script | `width`, `height`, `size`, `fps`; `id` required |
+| `canvas` | Canvas 2D drawing by the script | `width`, `height`, `size`, `fps`, `display`; `id` required |
 
 \* required. Exact bounds and defaults are in the schema.
 
@@ -257,7 +257,8 @@ Normative behavior:
   vertices lie on the contour of one eye or of the inner lips are not drawn, so an open eye or mouth shows the image
   below, whatever the texture holds there. Transparent pixels leave the face as it is; `blend` is that of `sticker`,
   and `opacity` multiplies the image's alpha. It is drawn in the `face` stage (section 7): the warp deforms it, objects
-  are drawn over it. Animated assets play as on a `sticker`. `{ pick }`: see 10.1. *Informative*: the reference data
+  are drawn over it. Animated assets play as on a `sticker`. `{ pick }`: see 10.1. `src: { "canvas": "<id>" }` paints
+  the image the script draws in the `canvas` layer of that id (12.6). *Informative*: the reference data
   (texture coordinates, triangles, hole contours) is in `packages/core/src/anchoring/face-uv.ts` and `face-mesh.ts`,
   from MediaPipe's `canonical_face_model.obj` (Apache-2.0).
 - `warp` deforms the image **and** whatever was painted on the face before it (section 7). Each anchor of each
@@ -708,6 +709,12 @@ pixels, origin at the top left, y down; `frame` is the data of 12.4 (the frame o
   manifest: an engine MUST NOT show an image of another size.
 - **Where.** A canvas layer has one image, shown on every face it selects (`faces`) like a sticker: `size` is its height
   in anchor units, the width follows `width / height`. Nothing is shown before the first draw.
+- **As a source.** A `faceTexture` with `src: { "canvas": "<id>" }` paints the image of that canvas layer, from its
+  first draw on, and follows its redraws; the canvas covers the UV template whatever its size (`width` × `height`,
+  stretched to the template's square). A `canvas` with `display: false` (default `true`) is not shown by itself: its
+  image only serves as a source, and its anchoring properties have no effect. The validator reports a `{ canvas }`
+  that names no layer or a layer of another type as an error, and a canvas with `display: false` that no layer uses
+  as a warning.
 - `f.asset(name)` gives the manifest's image assets (12.4) to draw with `ctx.drawImage`.
 - **Fonts.** The `font` assets declared in the manifest's `assets` (font files, and built-in fonts under a name of
   the filter, `"title": "builtin:font/rounded-bold"`, 10.1) are available to `ctx.font` under their asset name:

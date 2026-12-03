@@ -14,6 +14,8 @@
  * - **What it shows** (asset, `{ pick }`, a `src` bound to a param or set by the script) and **playback** (spritesheets,
  *   videos, `loop`, `autoplay`, `rate`) are those of a sticker (`sticker/source.ts`), with its material
  *   (`StickerMaterial`: premultiplied alpha, packed-alpha videos, `blend`).
+ * - `src: { "canvas": id }` shows the image the script draws in that canvas layer (spec §12.6), shared with it (one
+ *   texture, uploaded once per draw), from its first draw on; the script can still set `src` to an asset.
  * - `visible` and `opacity` are evaluated per face; `rate` once per layer, for the first selected face.
  *
  * `update` and `render` allocate nothing in the steady state.
@@ -44,6 +46,7 @@ import { compileContent } from '../../engine/content.ts'
 import { OuafError } from '../../engine/errors.ts'
 import type { FrameContext, LayerContext, LayerDecl, LayerTypeImpl, PassContext, PassLayer } from '../../engine/layer-type.ts'
 import { instanceCount, selectFaces, type FacesSelector } from '../faces.ts'
+import { isCanvasLayer, type CanvasLayerInstance } from '../canvas/layer.ts'
 import { isStickerAsset, type StickerAsset } from '../sticker/assets.ts'
 import { apparentSize, stickerRefs } from '../sticker/layer.ts'
 import { StickerMaterial, type BlendMode } from '../sticker/material.ts'
@@ -110,6 +113,7 @@ export function createFaceTexture(decl: LayerDecl, ctx: LayerContext): FaceTextu
     return value
   })
   const content = compileContent(d.src, { name: 'src', path: path('src'), accepts: isStickerAsset, what: 'an image, spritesheet or video' }, ctx)
+  const canvasId = typeof d.src === 'object' && 'canvas' in d.src ? d.src.canvas : undefined
   const by: PickMode = typeof d.src === 'object' && 'pick' in d.src && d.src.by === 'random' ? 'random' : 'face'
   const faces: FacesSelector = d.faces ?? 'all'
   const blend: BlendMode = (d.blend as BlendMode | undefined) ?? 'normal'
@@ -187,6 +191,17 @@ export function createFaceTexture(decl: LayerDecl, ctx: LayerContext): FaceTextu
   const sizes = new Float64Array(Math.max(1, ctx.maxFaces))
   const num = new Float64Array(1)
   const scratch = new Matrix4()
+  // The canvas layer of `src: { canvas }`, found at the first frame (every layer exists then); null when missing.
+  let canvas: CanvasLayerInstance | null | undefined
+  const canvasImage = (): StickerAsset | undefined => {
+    if (canvasId === undefined) return undefined
+    if (canvas === undefined) {
+      const found = ctx.layer?.(canvasId)
+      canvas = isCanvasLayer(found) ? found : null
+      if (!canvas) ctx.warn(`${path('src')}: no canvas layer "${canvasId}", nothing is painted.`)
+    }
+    return canvas && canvas.draws > 0 ? canvas.image : undefined
+  }
   let side: Side = FrontSide
   let active = false
   let hadFace = false
@@ -194,7 +209,7 @@ export function createFaceTexture(decl: LayerDecl, ctx: LayerContext): FaceTextu
   /** Shows instance `i` on face slot `face` (stable id `faceId`) this frame; false when it is not shown. */
   const place = (inst: Instance, i: number, face: number, faceId: number, frame: FrameContext): boolean => {
     // Chosen first, as for a sticker: a face gets its pick when it appears, shown or not.
-    const asset = source.choose(i, face, faceId)
+    const asset = source.choose(i, face, faceId) ?? canvasImage()
     if (!asset || !visible.evaluate(face)) return false
     opacity.write(face, num, 0)
     const alpha = num[0]!

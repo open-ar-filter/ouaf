@@ -10,6 +10,7 @@ import { bindingParams } from '../src/engine/filter.ts'
 import type { FrameContext, LayerContext, LayerDecl } from '../src/engine/layer-type.ts'
 import { createFaceFrame, type FaceFrame } from '../src/face.ts'
 import { faceTexturePlugin } from '../src/layers/face-texture/index.ts'
+import { createCanvasLayer } from '../src/layers/canvas/layer.ts'
 import { createFaceTexture, faceTextureLayerType, type FaceTextureLayer } from '../src/layers/face-texture/layer.ts'
 import { createStickerAsset, type StickerAsset } from '../src/layers/sticker/assets.ts'
 import type { StickerMaterial } from '../src/layers/sticker/material.ts'
@@ -235,5 +236,42 @@ describe('faceTexture layer', () => {
     }
     expect(bytesPerCall(render, { warmup: 5_000 })).toBeLessThan(1)
     for (const l of layers) l.dispose()
+  })
+
+  it('src { canvas } paints the image the script draws in that canvas layer, from its first draw', () => {
+    const warnings: string[] = []
+    const ctx = context({ paint: asset('image', 64, 64) })
+    const canvas = createCanvasLayer({ type: 'canvas', id: 'face-paint', width: 64, height: 64, display: false } as LayerDecl, ctx)
+    const lookups: string[] = []
+    const layerCtx: LayerContext = {
+      ...ctx,
+      warn: (m) => void warnings.push(m),
+      layer: (id) => (lookups.push(id), id === 'face-paint' ? canvas : undefined),
+    }
+    const layer = createFaceTexture({ type: 'faceTexture', src: { canvas: 'face-paint' } } as unknown as LayerDecl, layerCtx)
+    expect(faceTextureLayerType.assets!({ type: 'faceTexture', src: { canvas: 'face-paint' } })).toEqual([])
+    const faces = facesOf(1)
+    layer.update(frameOf(faces, [7]))
+    expect(shown(layer)).toEqual([]) // not drawn yet
+    expect(layer.active).toBe(false)
+    canvas.setImage(new Uint8ClampedArray(64 * 64 * 4))
+    layer.update(frameOf(faces, [7]))
+    expect(shown(layer)).toEqual([canvas.image])
+    layer.update(frameOf(faces, [7]))
+    expect(lookups).toEqual(['face-paint']) // found once
+    expect(warnings).toEqual([])
+    layer.dispose()
+    canvas.dispose()
+
+    // A missing canvas (or one that is not a canvas) paints nothing, with one warning.
+    const missing = createFaceTexture({ id: 'p', type: 'faceTexture', src: { canvas: 'nope' } } as unknown as LayerDecl, layerCtx)
+    missing.update(frameOf(faces, [7]))
+    missing.update(frameOf(faces, [7]))
+    expect(shown(missing)).toEqual([])
+    expect(warnings).toEqual(['layer "p".src: no canvas layer "nope", nothing is painted.'])
+    // Outside a filter there is no layer to find.
+    const alone = createFaceTexture({ type: 'faceTexture', src: { canvas: 'face-paint' } } as unknown as LayerDecl, ctx)
+    alone.update(frameOf(faces, [7]))
+    expect(shown(alone)).toEqual([])
   })
 })

@@ -402,6 +402,7 @@ export async function loadFilter(
     maxFaces: env.maxFaces,
     requiresFace: !!manifest.requires.face,
     warn: (message) => env.warn('layer', `Filter "${manifest.id}": ${message}`, manifest.id),
+    layer: (id) => layers.find((l) => l.decl.id === id)?.instance,
   })
   const layers: LoadedLayer[] = []
   try {

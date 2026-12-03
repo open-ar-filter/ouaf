@@ -11,5 +11,5 @@ export const canvasPlugin: OuafPlugin = {
   },
 }
 
-export { createCanvasLayer, type CanvasLayerInstance } from './layer.ts'
+export { createCanvasLayer, isCanvasLayer, type CanvasLayerInstance } from './layer.ts'
 export { scriptImages, scriptImageRefs } from './script-images.ts'

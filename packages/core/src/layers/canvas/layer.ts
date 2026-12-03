@@ -11,13 +11,16 @@
  * the width follows `width / height`, `scale` multiplies it; `visible`, `opacity`, `size`, `scale`, `offset`,
  * `rotation` are bindable and settable by the script. Nothing is shown until the script has drawn once.
  *
+ * With `display: false` the layer shows nothing by itself: its image is only the source of other layers (a
+ * `faceTexture` with `src: { "canvas": id }` reads `image`), and it is not placed.
+ *
  * Images arrive premultiplied, like decoded image assets, top row first: they are uploaded as they are (no
  * `UNPACK_PREMULTIPLY_ALPHA`, no `UNPACK_FLIP_Y`), and the sticker material samples v = 0 as the top row.
  */
 import type { TCanvasLayer } from '@ouaf/spec'
 import { ClampToEdgeWrapping, DataTexture, LinearFilter, NoColorSpace, RGBAFormat, UnsignedByteType } from 'three'
 import type { LayerContext, LayerDecl, LayerTypeImpl, ObjectLayer } from '../../engine/layer-type.ts'
-import { createStickerAsset } from '../sticker/assets.ts'
+import { createStickerAsset, type StickerAsset } from '../sticker/assets.ts'
 import { createSticker } from '../sticker/layer.ts'
 
 /** A canvas layer instance: an object layer that takes the images the script draws. */
@@ -27,8 +30,15 @@ export interface CanvasLayerInstance extends ObjectLayer {
    * on; the layer owns them from then on. Pixels of another size are ignored with a warning.
    */
   setImage(pixels: Uint8ClampedArray): void
-  /** Number of images received (tests, stats). */
+  /** Number of images received (tests, stats); the image is blank while it is 0. */
   readonly draws: number
+  /** The image, as an asset other layers show (`faceTexture`, spec §12.6): its texture changes at each draw. */
+  readonly image: StickerAsset
+}
+
+/** Whether a layer instance is a canvas layer (`CanvasLayerInstance`). */
+export function isCanvasLayer(value: unknown): value is CanvasLayerInstance {
+  return !!value && typeof value === 'object' && typeof (value as Partial<CanvasLayerInstance>).setImage === 'function' && 'image' in value
 }
 
 export function createCanvasLayer(decl: LayerDecl, ctx: LayerContext): CanvasLayerInstance {
@@ -58,6 +68,7 @@ export function createCanvasLayer(decl: LayerDecl, ctx: LayerContext): CanvasLay
   const sticker = createSticker(decl, ctx, { assets: [asset] })
   const root = sticker.object
   root.name = decl.id ?? 'canvas'
+  const display = d.display ?? true
   let draws = 0
   let warnedSize = false
   root.visible = false
@@ -71,6 +82,7 @@ export function createCanvasLayer(decl: LayerDecl, ctx: LayerContext): CanvasLay
     get draws() {
       return draws
     },
+    image: asset,
     setImage(pixels) {
       if (pixels.length !== d.width * d.height * 4) {
         // The runtime keeps the declared size; anything else is refused (GPU memory is sized by the manifest). Once:
@@ -83,10 +95,10 @@ export function createCanvasLayer(decl: LayerDecl, ctx: LayerContext): CanvasLay
       // A Uint8Array view (no copy): what WebGL takes for UNSIGNED_BYTE everywhere.
       texture.image = { data: new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.length), width: d.width, height: d.height }
       texture.needsUpdate = true
-      root.visible = true
+      root.visible = display
     },
     update(frame) {
-      sticker.update(frame)
+      if (display) sticker.update(frame)
     },
     dispose() {
       sticker.dispose()

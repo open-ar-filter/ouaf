@@ -219,6 +219,46 @@ describe('actionable errors', () => {
     ])
   })
 
+  it('faceTexture: src { canvas } names a canvas layer; a canvas with display: false needs one', () => {
+    const script = { entry: 'script.js', draw: ['paint', 'unused', 'shown'] }
+    const canvas = (id: string, extra: object = {}) => ({ id, type: 'canvas', width: 256, height: 256, ...extra })
+    const ok = validateManifest({
+      ...base,
+      script,
+      layers: [
+        { type: 'faceTexture', src: { canvas: 'paint' }, blend: 'multiply' },
+        canvas('paint', { display: false }),
+        canvas('shown'),
+        { type: 'faceTexture', src: { canvas: 'shown' } },
+      ].concat([canvas('unused', { display: false })]),
+    })
+    expect(ok.errors).toEqual([])
+    expect(codes(ok.warnings)).toEqual(['canvas-not-shown@/layers/4/display'])
+    expect(ok.warnings[0]!.hint).toContain('{ "canvas": "unused" }')
+
+    const r = validateManifest({
+      ...base,
+      assets: { paint: 'assets/paint.png' },
+      layers: [
+        { id: 'sticker', type: 'sticker', src: 'paint' },
+        { id: 'paint', type: 'canvas', width: 64, height: 64, display: false },
+        { type: 'faceTexture', src: { canvas: 'paitn' } },
+        { type: 'faceTexture', src: { canvas: 'sticker' } },
+        { type: 'faceTexture', src: { canvas: 'Bad id' } },
+        { type: 'faceTexture', src: { canvas: 'sticker', by: 'face' } },
+      ],
+    })
+    expect(codes(r.errors)).toEqual([
+      'type@/layers/4/src',
+      'type@/layers/5/src',
+      'unknown-layer@/layers/2/src/canvas',
+      'not-canvas@/layers/3/src/canvas',
+    ])
+    expect(r.errors[2]!.message).toContain('"paint"')
+    // The canvas a typo misses is not counted as shown.
+    expect(codes(r.warnings)).toContain('canvas-not-shown@/layers/1/display')
+  })
+
   it('canvas without id, draw for a missing layer, unknown event', () => {
     const r = validateManifest({
       ...base,
