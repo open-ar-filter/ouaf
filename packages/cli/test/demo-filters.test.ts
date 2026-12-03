@@ -33,9 +33,9 @@ describe('demo filters', () => {
     expect(manifest(id).id).toBe(id)
   })
 
-  it('cover the seven v1 layer types', () => {
+  it('cover the eight v1 layer types', () => {
     const types = new Set(ids.flatMap((id) => manifest(id).layers.map((l) => l.type)))
-    expect([...types].sort()).toEqual(['canvas', 'color', 'model', 'shader', 'sticker', 'text', 'warp'])
+    expect([...types].sort()).toEqual(['canvas', 'color', 'faceTexture', 'model', 'shader', 'sticker', 'text', 'warp'])
   })
 
   it('ai-birthday is what ouaf pack builds from the filter.ts the agent wrote (#38)', async () => {

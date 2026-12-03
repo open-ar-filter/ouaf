@@ -13,6 +13,7 @@ import { choosingFaceTracker, MAIN_THREAD_WEIGHT, type TrackerCandidate } from '
 import { openLiteRtTracker, type LiteRtFrameTracker, type LiteRtTrackerOptions } from '../litert/tracker.ts'
 import { canvasPlugin } from '../layers/canvas/index.ts'
 import { colorPlugin } from '../layers/color/index.ts'
+import { faceTexturePlugin } from '../layers/face-texture/index.ts'
 import { shaderPlugin } from '../layers/shader/index.ts'
 import { modelPlugin } from '../layers/model/index.ts'
 import { stickerPlugin } from '../layers/sticker/index.ts'
@@ -332,6 +333,7 @@ export function builtinPlugins(): OuafPlugin[] {
     textPlugin,
     stickerPlugin,
     modelPlugin,
+    faceTexturePlugin,
     warpPlugin,
     colorPlugin,
     shaderPlugin,

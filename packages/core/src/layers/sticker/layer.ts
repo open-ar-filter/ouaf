@@ -10,14 +10,9 @@
  * Bindable properties (`visible`, `opacity`, `size`, `scale`, `offset`, `rotation`) are evaluated per face; `rate`
  * once per layer, for the first selected face.
  *
- * Playback (spritesheets, videos) follows the layer's clock (`playback.ts`): it starts from the first frame when the
- * layer is activated and, for a face sticker, when the first selected face appears after none was; faces that appear
- * while one is selected join the running animation. The clock keeps advancing while the layer is hidden by `visible`
- * or `opacity` 0 (as CSS `visibility: hidden`), so it resumes where it is when shown again. It advances with the frame
- * time times `rate`, stays on the first frame with `autoplay: false` (a script will start it, #26) and holds the last
- * frame at the end without `loop`. A video plays natively at `rate` and is re-synchronized to the clock when it drifts
- * by more than `VIDEO_SYNC_TOLERANCE` (so also when shown again after a pause); it is paused while no quad has shown it
- * for `VIDEO_IDLE_PAUSE_MS` (spec §10.4 recommends at most two videos playing at once on mobile).
+ * The choice of each quad's asset and the playback of spritesheets and videos are those of `source.ts`, shared with
+ * `faceTexture`: playback starts from the first frame when the layer is activated and, for a face sticker, when the
+ * first selected face appears after none was; a screen sticker only restarts at activation.
  *
  * `update` allocates nothing in the steady state.
  */
@@ -32,21 +27,13 @@ import type { FrameContext, LayerContext, LayerDecl, LayerTypeImpl, ObjectLayer,
 import { compileScale } from '../scale.ts'
 import { isStickerAsset, type StickerAsset } from './assets.ts'
 import { StickerMaterial, type BlendMode } from './material.ts'
-import { clockStep, spriteFrame, videoDrift, videoTarget } from './playback.ts'
 import { instanceCount, selectFaces, type FacesSelector } from '../faces.ts'
-import { pickIndex, type PickMode } from './select.ts'
+import type { PickMode } from './select.ts'
+import { StickerSource } from './source.ts'
 
-/** Drift (s) between a video and the layer clock beyond which the video is seeked back to the clock. */
-export const VIDEO_SYNC_TOLERANCE = 0.2
-/** A video no quad has shown for this long is paused (ms). */
-export const VIDEO_IDLE_PAUSE_MS = 1000
-/** Slowest playback rate browsers play at; below it the video is paused and seeked to the clock. */
-const MIN_PLAYBACK_RATE = 0.0625
+export { VIDEO_IDLE_PAUSE_MS, VIDEO_SYNC_TOLERANCE } from './source.ts'
+
 const DEG = Math.PI / 180
-/** Indices in the playback state array. */
-const CLOCK = 0
-const LAST_TIME = 1
-const RATE = 2
 
 type Vec3 = readonly [number, number, number]
 
@@ -70,82 +57,11 @@ export interface StickerOptions {
   assets?: readonly StickerAsset[]
 }
 
-/** Playback of a video asset by the layer that owns it. */
-class VideoPlayback {
-  readonly asset: StickerAsset
-  readonly video: HTMLVideoElement
-  readonly #loop: boolean
-  readonly #warn: (message: string) => void
-  /** Some quad of the layer shows the video this frame. */
-  shown = false
-  #hiddenSince = -1
-  #playFailed = false
-  #onPlayError = (error: unknown) => {
-    if (this.#playFailed) return
-    this.#playFailed = true
-    this.#warn(`a video sticker could not start playing: ${error instanceof Error ? error.message : String(error)}`)
-  }
-
-  constructor(asset: StickerAsset, video: HTMLVideoElement, loop: boolean, warn: (message: string) => void) {
-    this.asset = asset
-    this.video = video
-    this.#loop = loop
-    this.#warn = warn
-    video.loop = loop
-  }
-
-  /**
-   * Follows the layer clock (`play[CLOCK]`, s) at `play[RATE]`; `shown`: some quad displays the video this frame.
-   * Numbers come through a typed array: a fractional number passed to a call V8 does not inline is boxed.
-   */
-  sync(play: Float64Array, shown: boolean, frame: FrameContext): void {
-    const t = play[CLOCK]!
-    const rate = play[RATE]!
-    const now = frame.now
-    const video = this.video
-    if (!shown) {
-      if (this.#hiddenSince < 0) this.#hiddenSince = now
-      else if (now - this.#hiddenSince >= VIDEO_IDLE_PAUSE_MS && !video.paused) video.pause()
-      return
-    }
-    this.#hiddenSince = -1
-    const duration = video.duration
-    const loop = this.#loop
-    const target = videoTarget(t, duration, loop)
-    const atEnd = !loop && Number.isFinite(duration) && t >= duration
-    const drift = videoDrift(video.currentTime, target, duration, loop)
-    if (rate < MIN_PLAYBACK_RATE || atEnd) {
-      if (!video.paused) video.pause()
-      // Paused: show the clock's frame exactly (a seek is cheap when the position rarely changes).
-      if (!atEnd && Math.abs(drift) > 0.5 / 30 && !video.seeking) video.currentTime = target
-      return
-    }
-    if (Math.abs(video.playbackRate - rate) > 0.01 * rate) video.playbackRate = rate
-    if (Math.abs(drift) > VIDEO_SYNC_TOLERANCE && !video.seeking && Number.isFinite(duration)) video.currentTime = target
-    if (video.paused && !this.#playFailed) video.play().catch(this.#onPlayError)
-  }
-
-  /** The filter is not drawn: pause now (the next `sync` of a shown quad plays again, at the clock). */
-  suspend(): void {
-    if (!this.video.paused) this.video.pause()
-    this.#hiddenSince = -1
-  }
-
-  release(): void {
-    this.video.pause()
-    this.asset.owner = undefined
-  }
-}
-
 /** One quad: the sticker shown for one selected face (or the screen). */
 interface Instance {
   readonly mesh: Mesh<PlaneGeometry, StickerMaterial>
   /** Its place on the anchor, for the draw order (spec §7). */
   readonly placement: ObjectPlacement
-  /** Face id the asset was picked for (−1: not picked yet). */
-  faceId: number
-  /** The asset picked for that face among the declaration's (`undefined` when `src` is bound to a parameter). */
-  picked: StickerAsset | undefined
 }
 
 export function createSticker(decl: LayerDecl, ctx: LayerContext, options: StickerOptions = {}): ObjectLayer {
@@ -164,7 +80,6 @@ export function createSticker(decl: LayerDecl, ctx: LayerContext, options: Stick
     ? undefined
     : compileContent(d.src, { name: 'src', path: path('src'), accepts: isStickerAsset, what: 'an image, spritesheet or video' }, ctx)
   const by: PickMode = !options.assets && typeof d.src === 'object' && 'pick' in d.src && d.src.by === 'random' ? 'random' : 'face'
-  const random = options.random ?? ctx.random
 
   const anchor = d.anchor ?? 'head'
   const screen = anchor === 'screen'
@@ -172,8 +87,6 @@ export function createSticker(decl: LayerDecl, ctx: LayerContext, options: Stick
   const orientScreen = d.orient === 'screen'
   const faces: FacesSelector = d.faces ?? 'all'
   const blend: BlendMode = (d.blend as BlendMode | undefined) ?? 'normal'
-  const loop = d.loop ?? true
-  const autoplay = d.autoplay ?? true
 
   const env = ctx.bindings
   const visible: CompiledBinding<boolean> = compileBinding(d.visible ?? true, { type: 'boolean', fallback: true, path: path('visible'), name: 'visible' }, env)
@@ -197,33 +110,26 @@ export function createSticker(decl: LayerDecl, ctx: LayerContext, options: Stick
     mesh.frustumCulled = false
     mesh.visible = false
     root.add(mesh)
-    instances.push({ mesh, placement: createPlacement(mesh, anchor), faceId: -1, picked: undefined })
+    instances.push({ mesh, placement: createPlacement(mesh, anchor) })
   }
-
-  // Videos this layer drives: the first layer to claim a video asset owns its playback. The declaration's videos are
-  // claimed now; one chosen by a parameter or the script when the layer first shows it.
-  const players: VideoPlayback[] = []
-  const playback = new Map<StickerAsset, VideoPlayback | null>()
-  const claim = (asset: StickerAsset): VideoPlayback | null => {
-    if (asset.kind !== 'video' || !asset.video) return null
-    let player = playback.get(asset)
-    if (player !== undefined) return player
-    player = null
-    if (asset.owner === undefined) {
-      asset.owner = root
-      player = new VideoPlayback(asset, asset.video, loop, ctx.warn)
-      players.push(player)
-    }
-    playback.set(asset, player)
-    return player
-  }
-  for (const asset of assets) claim(asset)
+  const source = new StickerSource({
+    assets,
+    content,
+    by,
+    random: options.random ?? ctx.random,
+    loop: d.loop ?? true,
+    autoplay: d.autoplay ?? true,
+    rate,
+    instances: count,
+    owner: root,
+    warn: ctx.warn,
+  })
 
   // Per-frame scratch, allocated once.
   const slots = new Int32Array(Math.max(1, ctx.maxFaces))
   const ids = new Int32Array(Math.max(1, ctx.maxFaces))
   const sizes = new Float64Array(Math.max(1, ctx.maxFaces))
-  const num = new Float64Array(6) // opacity, size, rate, scale x, y, z
+  const num = new Float64Array(6) // opacity, size, (unused), scale x, y, z
   const anchorMatrix = new Matrix4()
   const local = new Matrix4()
   const position = new Vector3()
@@ -231,26 +137,16 @@ export function createSticker(decl: LayerDecl, ctx: LayerContext, options: Stick
   const euler = new Euler()
   const quaternion = new Quaternion()
   const anchorPosition = new Vector3()
-  // Playback state (clock, last frame time, rate) in a typed array: a double in a closure variable is boxed on write.
-  const play = new Float64Array(3)
-  play[LAST_TIME] = -1
   // A face was selected on the previous frame (face stickers): when none was, the first face to appear restarts
   // playback.
   let hadFace = false
 
-  const pickFor = (inst: Instance, faceId: number) => {
-    if (inst.faceId === faceId) return
-    inst.faceId = faceId
-    if (assets.length > 0) inst.picked = assets[pickIndex(by, faceId, assets.length, by === 'random' && assets.length > 1 ? random() : 0)]!
-  }
-
   /**
-   * Points `inst` at what it shows for face slot `face`: the script's or the parameter's asset, else its pick. False
-   * when there is none (an asset parameter without a file, a value `map` does not list).
+   * Points `inst` (instance `i`) at what it shows for face slot `face`, of stable id `faceId`; false when there is
+   * none (an asset parameter without a file, a value `map` does not list).
    */
-  const choose = (inst: Instance, face: number): boolean => {
-    const chosen = content?.evaluate(face)
-    const asset = chosen === undefined ? inst.picked : chosen
+  const choose = (inst: Instance, i: number, face: number, faceId: number): boolean => {
+    const asset = source.choose(i, face, faceId)
     if (!asset) return false
     inst.mesh.material.setAsset(asset)
     return true
@@ -291,7 +187,7 @@ export function createSticker(decl: LayerDecl, ctx: LayerContext, options: Stick
       m.multiplyMatrices(anchorMatrix, local)
     }
     material.params.x = alpha < 1 ? alpha : 1
-    if (asset.frames) material.setFrame(spriteFrame(play[CLOCK]!, asset.frames.fps, asset.frames.count, loop))
+    if (asset.frames) material.setFrame(source.frameOf(asset))
     return true
   }
 
@@ -314,43 +210,29 @@ export function createSticker(decl: LayerDecl, ctx: LayerContext, options: Stick
       }
       // Bindings of a screen sticker, and the layer's rate, read the first selected face (or the first tracked one).
       const lead = selected > 0 ? slots[0]! : tracked > 0 ? 0 : NO_FACE
-
-      rate.write(lead, num, 2)
-      const r = autoplay ? Math.max(0, num[2]!) : 0
-      play[RATE] = r
-      // (Re)start from the first frame at activation, and when the first selected face appears after none was; hidden
-      // by `visible` or `opacity`, the clock keeps running (spec §6.3).
-      if (play[LAST_TIME]! < 0 || (!screen && selected > 0 && !hadFace)) play[CLOCK] = 0
-      else play[CLOCK]! += clockStep(play[LAST_TIME]!, frame.time) * r
-      play[LAST_TIME] = frame.time
-
-      for (let p = 0; p < players.length; p++) players[p]!.shown = false
+      // (Re)start from the first frame at activation, and when the first selected face appears after none was.
+      source.begin(frame, lead, !screen && selected > 0 && !hadFace)
       for (let i = 0; i < instances.length; i++) {
         const inst = instances[i]!
         let shown = false
         if (screen) {
-          pickFor(inst, lead === NO_FACE ? 0 : anchors.id(lead))
-          shown = choose(inst, lead) && place(inst, lead, frame)
+          shown = choose(inst, i, lead, lead === NO_FACE ? 0 : anchors.id(lead)) && place(inst, lead, frame)
         } else if (i < selected) {
           const face = slots[i]!
-          pickFor(inst, ids[face]!)
-          shown = choose(inst, face) && place(inst, face, frame)
+          shown = choose(inst, i, face, ids[face]!) && place(inst, face, frame)
         }
         inst.mesh.visible = shown
         const asset = inst.mesh.material.asset
-        if (shown && asset?.kind === 'video') {
-          const player = claim(asset)
-          if (player) player.shown = true
-        }
+        if (shown && asset) source.shown(asset)
       }
-      for (let p = 0; p < players.length; p++) players[p]!.sync(play, players[p]!.shown, frame)
+      source.end(frame)
       hadFace = selected > 0
     },
     suspend() {
-      for (let p = 0; p < players.length; p++) players[p]!.suspend()
+      source.suspend()
     },
     dispose() {
-      for (const p of players) p.release()
+      source.dispose()
       for (const inst of instances) inst.mesh.material.dispose()
       geometry.dispose()
       root.removeFromParent()

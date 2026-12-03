@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { AnchorProvider } from '../src/engine/anchor-provider.ts'
 import type { FrameContext, LayerContext, LayerDecl } from '../src/engine/layer-type.ts'
 import type { FaceFrame } from '../src/face.ts'
-import { createCanvasLayer } from '../src/layers/canvas/layer.ts'
+import { createCanvasLayer, isCanvasLayer } from '../src/layers/canvas/layer.ts'
 import { scriptFontRefs, scriptFonts } from '../src/layers/canvas/script-fonts.ts'
 import { scriptImageRefs } from '../src/layers/canvas/script-images.ts'
 import type { StickerMaterial } from '../src/layers/sticker/material.ts'
@@ -99,6 +99,22 @@ describe('canvas layer', () => {
     layer.setImage(image(2, 2))
     expect(layer.draws).toBe(0)
     expect(warnings).toEqual(['layer "c": a canvas image of 67108864 bytes instead of 64×64 px was ignored.'])
+  })
+
+  it('with display: false shows nothing by itself, and gives its image to other layers', () => {
+    const layer = createCanvasLayer({ type: 'canvas', id: 'paint', width: 32, height: 16, display: false } as LayerDecl, context())
+    expect(isCanvasLayer(layer)).toBe(true)
+    expect(isCanvasLayer({ setImage() {} })).toBe(false)
+    expect(isCanvasLayer(undefined)).toBe(false)
+    const pixels = image(32, 16)
+    layer.setImage(pixels)
+    layer.update(frame(2))
+    expect(layer.object.visible).toBe(false)
+    expect(meshes(layer.object).some((m) => m.visible)).toBe(false)
+    expect(layer.draws).toBe(1)
+    expect(layer.image).toMatchObject({ kind: 'image', width: 32, height: 16 })
+    expect((layer.image.texture.image as { data: Uint8Array }).data.buffer).toBe(pixels.buffer)
+    layer.dispose()
   })
 
   it('goes to the overlay stage with overlay: true, and can be left out of captures', () => {

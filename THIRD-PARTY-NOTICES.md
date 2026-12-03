@@ -41,6 +41,7 @@ The JavaScript of `@ouaf/core` and of its dependencies, as a bundler (Vite for t
 | zstddec, `three/examples/jsm/libs/zstddec.module.js` (imported by `KTX2Loader`), with Zstandard compiled to WebAssembly | the copy in `three` | MIT AND BSD-3-Clause | 2020 Don McCurdy; 2016-present Yann Collet, Facebook, Inc. | <https://github.com/donmccurdy/zstddec>, <https://github.com/facebook/zstd> |
 | TypeBox (`typebox`), through `@ouaf/spec` | 1.4.7 | MIT | 2017-2026 Haydn Paterson | <https://github.com/sinclairzx81/typebox> |
 | MediaPipe Tasks Vision (`@mediapipe/tasks-vision`) | 1.2.3 | Apache-2.0 | Google (package author: mediapipe@google.com) | <https://www.npmjs.com/package/@mediapipe/tasks-vision> |
+| MediaPipe canonical face model data: vertices, triangles and texture coordinates, in `packages/core/src/anchoring/` (`canonical-face.ts`, `face-mesh.ts`, `face-uv.ts`), drawn in the UV template `docs/spec/face-uv-template.{svg,png}` | `face_landmarker.task` `float16/1` | Apache-2.0 | 2020 The MediaPipe Authors | <https://github.com/google-ai-edge/mediapipe> (`mediapipe/modules/face_geometry/data/canonical_face_model.obj`) |
 | LiteRT.js (`@litertjs/core`) | 2.6.0 | Apache-2.0 | Google | <https://github.com/google-ai-edge/LiteRT> (`litert/js/packages/core`) |
 | LiteRT.js wasm utilities (`@litertjs/wasm-utils`), through `@litertjs/core` | 2.6.0 | Apache-2.0 | Google | <https://github.com/google-ai-edge/LiteRT> (`litert/js/packages/wasm_utils`) |
 

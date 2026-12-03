@@ -9,7 +9,7 @@ import { ParamTypes, type ParamTypeName } from './params.ts'
 import { createRegistry, findEvent, type DataPathDef, type SpecRegistry } from './registry.ts'
 import { assetKind, kindFromPath, type TAssetEntry, type TAssetKind } from './assets.ts'
 import { CONTENT_KINDS, CONTENT_PARAM_TYPES, contentMediaTypes, contentProperties, isAssetBinding, type ContentKind } from './content.ts'
-import type { TShaderLayer } from './layers.ts'
+import { CanvasSource, type TShaderLayer } from './layers.ts'
 import { shaderNameProblem, shaderUses } from './shader.ts'
 import { mapKeyValue } from './bindings.ts'
 
@@ -608,6 +608,24 @@ function checkLayers(ctx: Ctx) {
   ctx.manifest.layers.forEach((l, i) => {
     if (l.type === 'canvas' && l.id && !script?.draw?.includes(l.id)) {
       warn(ctx, 'canvas-not-drawn', `/layers/${i}`, `Canvas layer "${l.id}" is not drawn by any draw.${l.id} function: it will stay empty.`)
+    }
+  })
+  // Canvases as the source of face textures (spec §12.6).
+  const sourced = new Set<string>()
+  ctx.manifest.layers.forEach((l, i) => {
+    const src = l.type === 'faceTexture' ? (l as { src?: unknown }).src : undefined
+    if (!Value.Check(CanvasSource, src)) return // other sources, or a malformed one the schema reports
+    const id = src.canvas
+    const path = `/layers/${i}/src/canvas`
+    const target = ctx.manifest.layers.find((x) => x.id === id)
+    if (!target) err(ctx, 'unknown-layer', path, `No layer has the id "${id}". ${didYouMean(id, ids.keys())}`.trim())
+    else if (target.type !== 'canvas') err(ctx, 'not-canvas', path, `Layer "${id}" has type "${target.type}", not "canvas".`)
+    else sourced.add(id)
+  })
+  ctx.manifest.layers.forEach((l, i) => {
+    if (l.type === 'canvas' && l.id && (l as { display?: boolean }).display === false && !sourced.has(l.id)) {
+      warn(ctx, 'canvas-not-shown', `/layers/${i}/display`, `Canvas layer "${l.id}" has "display": false and is the source of no layer: nothing shows it.`,
+        `Paint it on the face with { "type": "faceTexture", "src": { "canvas": "${l.id}" } }, or remove "display": false.`)
     }
   })
   script?.uses?.forEach((u, i) => {

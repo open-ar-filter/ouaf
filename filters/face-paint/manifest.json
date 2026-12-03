@@ -1,0 +1,31 @@
+{
+  "ouaf": "1",
+  "id": "face-paint",
+  "name": { "en": "Face paint", "fr": "Maquillage" },
+  "version": "1.0.0",
+  "description": {
+    "en": "faceTexture layers: a face paint drawn on the UV template, chosen by a parameter, and sparkles the script draws in a canvas that follows the skin.",
+    "fr": "Calques faceTexture : un maquillage dessiné sur le gabarit UV, choisi par un paramètre, et des paillettes que le script dessine dans un canvas qui suit la peau."
+  },
+  "author": "Ouaf contributors",
+  "license": "CC0-1.0",
+  "tags": ["demo", "face-texture", "canvas", "script"],
+  "requires": { "face": true },
+  "params": {
+    "look": {
+      "type": "select",
+      "default": "butterfly",
+      "options": { "butterfly": { "en": "Butterfly", "fr": "Papillon" }, "stripes": { "en": "Supporter", "fr": "Supporter" } },
+      "label": { "en": "Face paint", "fr": "Maquillage" }
+    },
+    "amount": { "type": "number", "default": 0.9, "min": 0, "max": 1, "step": 0.05, "label": { "en": "Opacity", "fr": "Opacité" } },
+    "sparkles": { "type": "boolean", "default": true, "label": { "en": "Sparkles", "fr": "Paillettes" } }
+  },
+  "assets": { "butterfly": "assets/butterfly.svg", "stripes": "assets/stripes.svg" },
+  "layers": [
+    { "type": "faceTexture", "src": { "param": "look", "map": { "butterfly": "butterfly", "stripes": "stripes" } }, "opacity": { "param": "amount" } },
+    { "id": "sparkles", "type": "canvas", "width": 256, "height": 256, "fps": 12, "display": false },
+    { "type": "faceTexture", "src": { "canvas": "sparkles" }, "blend": "screen", "visible": { "param": "sparkles" } }
+  ],
+  "script": { "entry": "script.js", "draw": ["sparkles"], "uses": [] }
+}

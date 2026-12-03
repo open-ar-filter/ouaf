@@ -161,13 +161,19 @@ export const ModelLayer = layerType(
   '3D object attached to an anchor.',
 )
 
+/** A `faceTexture` source drawn by the script: the image of a `canvas` layer of the filter (spec §12.6). */
+export const CanvasSource = Type.Object(
+  { canvas: { ...Id, description: 'Id of a canvas layer of the filter.' } },
+  { additionalProperties: false, description: 'The image of a canvas layer, as the script draws it, e.g. { "canvas": "paint" }.' },
+)
+
 /** Schema of the `faceTexture` layer (spec §6.3): an image painted on the face, laid out on the UV template. */
 export const FaceTextureLayer = layerType(
   'faceTexture',
   {
     src: Content(
-      Type.Union([AssetRef, AssetPick], {
-        description: 'Image, spritesheet or video painted on the UV template (docs/spec/face-uv-template.svg), a pick, or bound to a parameter.',
+      Type.Union([AssetRef, AssetPick, CanvasSource], {
+        description: 'Image, spritesheet or video painted on the UV template (docs/spec/face-uv-template.svg), a pick, a canvas layer, or bound to a parameter.',
       }),
       'image',
     ),
@@ -245,6 +251,9 @@ export const CanvasLayer = layerType(
     height: Type.Integer({ minimum: 16, maximum: 2048, description: 'Canvas height in pixels.' }),
     size: Type.Optional(Bindable(Type.Number({ exclusiveMinimum: 0, default: 1, description: 'Displayed height in anchor units.' }))),
     fps: Type.Optional(Type.Number({ minimum: 0, maximum: 60, default: 30, description: 'Maximum redraws per second; 0 = only on invalidate().' })),
+    display: Type.Optional(
+      Type.Boolean({ default: true, description: 'false: the canvas is not shown by itself, only as the source of other layers (faceTexture src: { "canvas": id }).' }),
+    ),
   },
   'Free-form Canvas 2D drawing by the script (draw.<id> function). Requires an id.',
 )
@@ -290,6 +299,8 @@ export type TTextLayer = Static<typeof TextLayer>
 export type TStickerLayer = Static<typeof StickerLayer>
 /** A `model` layer (`ModelLayer`). */
 export type TModelLayer = Static<typeof ModelLayer>
+/** A `faceTexture` source drawn by the script (`CanvasSource`). */
+export type TCanvasSource = Static<typeof CanvasSource>
 /** A `faceTexture` layer (`FaceTextureLayer`). */
 export type TFaceTextureLayer = Static<typeof FaceTextureLayer>
 /** A `warp` layer (`WarpLayer`). */

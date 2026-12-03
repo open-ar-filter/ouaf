@@ -2,17 +2,17 @@
 
 > Ouaf (Open Universal AR Filter) is an open-source engine for real-time AR filters on the web (face filters first)
 > and an open filter format. A filter is a folder with a `manifest.json` (declarative layers: text, sticker, model,
-> warp, color, shader, canvas) and optionally a sandboxed script written as `filter.ts`; `ouaf validate` and
-> `ouaf pack` check it and report each problem with a JSON pointer and a fix, and `ouaf preview` renders it on
+> faceTexture, warp, color, shader, canvas) and optionally a sandboxed script written as `filter.ts`; `ouaf validate`
+> and `ouaf pack` check it and report each problem with a JSON pointer and a fix, and `ouaf preview` renders it on
 > reference faces into screenshots.
 
 To write a filter, read the authoring guide first: it is self-contained and lists what works today. Its section 17
-gives the create → validate → preview loop for agents. The format is a draft (1.0.0-draft.2); the tools run from a
+gives the create → validate → preview loop for agents. The format is a draft (1.0.0-draft.4); the tools run from a
 clone of the repository. Use only vocabulary from these documents: unknown properties are errors.
 
 ## Docs
 
-- [Authoring guide](https://raw.githubusercontent.com/open-ar-filter/ouaf/main/AUTHORING.md): package layout, manifest, anchors, the seven layer types, assets, params and presets, bindings, events, scripts (`defineFilter`, the `f` API), shaders, limits, validation errors, complete examples
+- [Authoring guide](https://raw.githubusercontent.com/open-ar-filter/ouaf/main/AUTHORING.md): package layout, manifest, anchors, the layer types, assets, params and presets, bindings, events, scripts (`defineFilter`, the `f` API), shaders, limits, validation errors, complete examples
 - [Format specification](https://raw.githubusercontent.com/open-ar-filter/ouaf/main/docs/spec/ouaf-v1.md): normative behaviour, referenced as §n by the guide
 - [Manifest JSON Schema](https://raw.githubusercontent.com/open-ar-filter/ouaf/main/docs/spec/ouaf-v1.schema.json): exact structure, bounds and defaults of `manifest.json`
 - [Script API types](https://raw.githubusercontent.com/open-ar-filter/ouaf/main/packages/spec/src/script.ts): TypeScript types of `defineFilter`, `f`, `frame` and event payloads

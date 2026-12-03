@@ -334,10 +334,28 @@
           "maximum": 60,
           "default": 30,
           "description": "Maximum redraws per second; 0 = only on invalidate()."
+        },
+        "display": {
+          "type": "boolean",
+          "default": true,
+          "description": "false: the canvas is not shown by itself, only as the source of other layers (faceTexture src: { \"canvas\": id })."
         }
       },
       "additionalProperties": false,
       "description": "Free-form Canvas 2D drawing by the script (draw.<id> function). Requires an id."
+    },
+    "CanvasSource": {
+      "type": "object",
+      "required": ["canvas"],
+      "properties": {
+        "canvas": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "description": "Id of a canvas layer of the filter."
+        }
+      },
+      "additionalProperties": false,
+      "description": "The image of a canvas layer, as the script draws it, e.g. { \"canvas\": \"paint\" }."
     },
     "Color": {
       "type": "string",
@@ -554,8 +572,13 @@
         "visible": { "$ref": "#/$defs/LayerBase.visible" },
         "opacity": { "$ref": "#/$defs/LayerBase.opacity" },
         "src": {
-          "anyOf": [{ "$ref": "#/$defs/AssetRef" }, { "$ref": "#/$defs/AssetPick" }, { "$ref": "#/$defs/AssetBinding" }],
-          "description": "Image, spritesheet or video painted on the UV template (docs/spec/face-uv-template.svg), a pick, or bound to a parameter.",
+          "anyOf": [
+            { "$ref": "#/$defs/AssetRef" },
+            { "$ref": "#/$defs/AssetPick" },
+            { "$ref": "#/$defs/CanvasSource" },
+            { "$ref": "#/$defs/AssetBinding" }
+          ],
+          "description": "Image, spritesheet or video painted on the UV template (docs/spec/face-uv-template.svg), a pick, a canvas layer, or bound to a parameter.",
           "x-content": "image",
           "x-hint": "An asset reference, or { \"param\": \"<asset param>\" }, or { \"param\": \"<select param>\", \"map\": { \"<value>\": \"<asset>\" } }."
         },

@@ -109,6 +109,11 @@ export interface LayerContext {
   random(): number
   /** Reports a non-fatal problem to the host (`engine.on('warning')`). */
   warn(message: string): void
+  /**
+   * The instance of the filter's layer of id `id`, once every layer of the filter is created: call it from `update`,
+   * not `create` (a layer declared later does not exist yet). Absent outside a filter.
+   */
+  layer?(id: string): LayerInstance | undefined
 }
 
 /** The loaded files of a filter's `asset` parameters. */
