@@ -113,7 +113,7 @@ there, and never one more.
 ## Wasm threads in the engine (#169)
 
 Where the page is cross-origin isolated, the built-in tracker also measures LiteRT.js's **threaded** build in its
-worker (backend `LiteRT-threads`, 2 threads by default), and keeps it only where it measures more than 10 % faster
+worker (backend `LiteRT-threads`, 2 threads by default), and keeps it only where it measures more than 5 % faster
 than the single-threaded build ([`device-adaptation.md`](device-adaptation.md#backend-benchmark-spec-164)). The
 single-threaded build stays the default and the only LiteRT.js backend elsewhere: a page that is not isolated is
 unchanged.
@@ -166,9 +166,23 @@ Reading:
 - On 2 cores, 4 threads are no better than 2.
 - **Phones decide**, and the desktop cannot stand for them: in #83, 4 threads in the worker lost to one thread on
   both phones (Redmi Note 14 Pro: 13.1 against 18.4 Hz; Redmi Note 11S: 16.4 against 14.3 Hz over 1 min, then
-  8.8 Hz over 5 min). To measure on the Redmi Note 11S (and #95's devices): `/engine.html?coi=1&backend=litert`
-  against `?coi=1&backend=litert-threads&threads=2` (and `threads=4`), 5-minute runs; `?coi=1&backend=measure` shows
-  what the benchmark keeps.
+  8.8 Hz over 5 min). Measured on the Redmi Note 11S below.
+
+Redmi Note 11S (Chrome 158, Android 10), 2026-12-03, over USB/CDP: `pesquet-talk` with `dot-tint` on `?coi=1`, one
+visible tab per run, 5-minute runs, medians after 30 s, sampled every 10 s. Battery 38.6–39.2 °C, on charge; user apps
+stopped, `com.android.phone` kept one core ≈ 80 % busy all along, so rates move by ±3 Hz from minute to minute.
+
+| Run, in this order | Tracking | Landmarks (ms) | Pipeline (ms) | fps |
+|---|---|---|---|---|
+| 1 thread | 11.8 Hz | 48.7 | 82 | 29.9 |
+| **2 threads** | **15.9 Hz** | **26.5** | 60 | 30.0 |
+| 4 threads | 15.0 Hz | 33.0 | 65 | 29.9 |
+| 1 thread (control, last) | 13.5 Hz | 37.8 | 72 | 30.0 |
+
+- **2 threads win on the phone too, and keep it over 5 min**: landmarks 30–45 % shorter, tracking +2.5 to +4 Hz,
+  rendering untouched. 4 threads are no better than 2 (no collapse in 5 min this time, unlike #83's run).
+- **The benchmark sees less of it** (`?coi=1&backend=measure`: LiteRT 57.9 ms, LiteRT-threads 52.6 ms, GPU 201.5,
+  CPU 117.0): 9 %, under the first margin of 10 %, which is why `THREADS_WEIGHT` is 1.05.
 
 ## Question
 

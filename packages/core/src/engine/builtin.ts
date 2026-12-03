@@ -291,11 +291,13 @@ export interface DefaultFaceTrackerOptions {
 export const LITERT_THREADS = 2
 
 /**
- * `TrackerCandidate.weight` of LiteRT.js with threads: it replaces the single-threaded build only when > 10 % faster.
- * The benchmark lasts ≈ 2 s, and threads lost over minutes on a phone what they won over one (#83: the Redmi Note 11S's
- * landmarks 24 → 70 ms over 5 min with 4 threads, single-threaded steady), while they also take cores from rendering.
+ * `TrackerCandidate.weight` of LiteRT.js with threads: it replaces the single-threaded build only when > 5 % faster.
+ * The benchmark lasts ≈ 2 s, and 4 threads lost over minutes on a phone what they won over one (#83: the Redmi Note
+ * 11S's landmarks 24 → 70 ms over 5 min). With 2 threads the same phone keeps its gain over 5 min (#169: landmarks
+ * 26.5 against 38–49 ms, 15.9 against 11.8–13.5 Hz) while its benchmark saw only 9 % (52.6 against 57.9 ms): a 10 %
+ * margin would leave the choice to chance there.
  */
-export const THREADS_WEIGHT = 1.1
+export const THREADS_WEIGHT = 1.05
 
 /** Whether this page may run wasm threads: cross-origin isolated, with `SharedArrayBuffer` (WebKit may say one only). */
 export function canUseWasmThreads(): boolean {
@@ -307,7 +309,7 @@ export function canUseWasmThreads(): boolean {
  * (`LiteRT`), MediaPipe's GPU delegate (`GPU`) or its CPU delegate (`CPU`) on the main thread, whichever is the
  * fastest on this device (MediaPipe must be 15 % faster than LiteRT.js to win: it also takes its time from rendering,
  * `MAIN_THREAD_WEIGHT`). On a cross-origin isolated page, also LiteRT.js with wasm threads (`LiteRT-threads`, #169),
- * which must be 10 % faster than the single-threaded build to win (`THREADS_WEIGHT`). Forced by
+ * which must be 5 % faster than the single-threaded build to win (`THREADS_WEIGHT`). Forced by
  * `EngineOptions.trackerBackend` (`litert`, `litert-threads`, `GPU`, `CPU`); else the cached choice; else LiteRT.js
  * (single-threaded) first, and on the first frames of a live source the others are measured and the fastest is kept
  * and cached. MediaPipe is the fallback where the worker cannot run (no `Worker`, no `OffscreenCanvas`, worker failure).
