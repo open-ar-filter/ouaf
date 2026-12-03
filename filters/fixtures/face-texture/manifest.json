@@ -1,0 +1,18 @@
+{
+  "ouaf": "1",
+  "id": "face-texture",
+  "name": "Green face texture (faceTexture fixture)",
+  "version": "1.0.0",
+  "license": "CC0-1.0",
+  "description": "faceTexture fixture: a texture of pure green over the whole UV template, so the face mesh turns green but for its holes (the eyes, an open mouth), and the rest of the image is unchanged.",
+  "requires": { "face": true },
+  "params": {
+    "amount": { "type": "number", "default": 1, "min": 0, "max": 1, "step": 0.05, "label": "Amount" }
+  },
+  "assets": {
+    "green": { "svg": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><rect width='10' height='10' fill='#00ff00'/></svg>" }
+  },
+  "layers": [
+    { "type": "faceTexture", "src": "green", "opacity": { "param": "amount" } }
+  ]
+}

@@ -122,3 +122,17 @@ function inside([x, y]: [number, number], polygon: [number, number][]): boolean 
   }
   return result
 }
+
+describe('face texture winding', () => {
+  it('is counter-clockwise as the template shows the face (an unmirrored camera image): the front side faces the camera', () => {
+    let ccw = 0
+    for (let t = 0; t < FACE_TEXTURE_TRIANGLES.length; t += 3) {
+      const [ax, ay] = uv(FACE_TEXTURE_TRIANGLES[t]!)
+      const [bx, by] = uv(FACE_TEXTURE_TRIANGLES[t + 1]!)
+      const [cx, cy] = uv(FACE_TEXTURE_TRIANGLES[t + 2]!)
+      // Signed area with y up (v runs down).
+      if ((bx - ax) * (ay - cy) - (ay - by) * (cx - ax) > 0) ccw++
+    }
+    expect(ccw).toBe(FACE_TEXTURE_TRIANGLES.length / 3)
+  })
+})

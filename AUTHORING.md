@@ -140,8 +140,8 @@ Layers are drawn in fixed stages, whatever their order in the list (§7):
 `background → video → face → warp → objects → color → overlay`. Within a stage, list order applies; objects (`text`,
 `sticker`, `model`, `canvas`) are depth-sorted, except objects of the same face on the same anchor: those are drawn
 by their `offset` z (higher in front, whatever the head's rotation), then list order. A text over a bubble on the
-same anchor only needs a small z gap (`[0.2, 1, 0.01]` over `[0, 1, 0]`). Warps deform everything drawn before
-them; color layers and post shaders are chained.
+same anchor only needs a small z gap (`[0.2, 1, 0.01]` over `[0, 1, 0]`). Face textures are painted on the face
+before the warps, which deform everything drawn before them; color layers and post shaders are chained.
 
 **Every layer**: `type` (required), `id` (unique; needed to drive it from a script), `visible` (bindable),
 `opacity` 0–1 (bindable). Hiding a layer does not pause its animations (§6.1).
@@ -158,7 +158,7 @@ does a lasting `scale` once it stops changing; while it animates, the text is no
 at the peak of a large pop).
 
 Bindable properties accept a fixed value, `{ "param": … }` or `{ "bind": … }` (section 8). The asset properties
-`src` (sticker, model), `font` and `lut` accept an asset or a `{ "param": … }` binding (section 7). The schema gives
+`src` (sticker, model, faceTexture), `font` and `lut` accept an asset or a `{ "param": … }` binding (section 7). The schema gives
 every bound and default; the main ones are below.
 
 ### `text`
@@ -207,6 +207,23 @@ Shapes need no file: `{ "shape": "box" | "sphere" | "torus" | "ring" | "cone" | 
 ```json ouaf=layer
 { "id": "hat", "type": "model", "src": "assets/hat.glb", "anchor": "forehead", "offset": [0, 0.4, -0.5],
   "fit": { "width": 2.6 }, "occlusion": "head", "animation": "idle" }
+```
+
+### `faceTexture`
+
+An image painted on the face (makeup, face paint, a mask), which follows its expressions: paint it over the **UV
+template**, [`docs/spec/face-uv-template.svg`](docs/spec/face-uv-template.svg) (layers to hide while painting) or its
+1024 × 1024 PNG. The image may have any size: it is stretched to the template's square, so paint on a square
+canvas to keep its proportions. The template shows the face
+from the front, the person's right on the left. Transparent pixels leave the face as it is; the eyes and the inside
+of the mouth (red on the template) are never painted, so the eyes and teeth show through. `src` (required: an
+image, spritesheet or video asset, `{ pick }`, or a param: section 7), `blend` (`normal`, `add`, `multiply`,
+`screen`; `multiply` keeps the skin's shading under makeup), `faces`, `loop`, `autoplay`, `rate` as for a sticker.
+Not anchored (no `anchor`, `offset`, `size`); needs `requires.face`. Drawn under the warps (a bulge also deforms
+the makeup) and under every object.
+
+```json ouaf=layer
+{ "type": "faceTexture", "src": "assets/makeup.png", "blend": "multiply", "opacity": 0.8 }
 ```
 
 ### `warp`
@@ -584,8 +601,6 @@ Specified, or reserved, but not working in the reference engine today. Do not re
 - KTX2 textures in models (`ouaf validate` warns), and KTX2 images as shader `textures` or in `f.asset()` (use PNG,
   WebP, JPEG or AVIF there); reserved `requires` (`hands`, `segmentation`, `pose`, `audio`) and reserved events
   (`tap`…): warnings.
-- The `faceTexture` layer (makeup painted on the UV template, §6.3): `ouaf validate` accepts it, but this engine does
-  not draw it yet and refuses the filter (#41).
 - Reserved layer types (`particles`, `lottie`, `background`…): unknown types, errors. Draw particles
   (confetti, snow, sparks) on a `canvas` layer with a script (section 15; the demo `filters/ai-birthday` rains
   confetti on `mouthOpen`).
