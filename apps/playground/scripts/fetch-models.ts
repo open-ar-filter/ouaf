@@ -4,6 +4,8 @@
  *
  * The TFLite models bundled in `face_landmarker.task` (a zip archive) are also extracted next to it, for the
  * runtime spike (#83), which runs them without MediaPipe.
+ *
+ * Their licences, and what a host serving them must keep: THIRD-PARTY-NOTICES.md (a new model gets a row there).
  */
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
