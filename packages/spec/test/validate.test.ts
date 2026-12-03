@@ -187,6 +187,38 @@ describe('actionable errors', () => {
     expect(codes(all.warnings)).toContain('unused-requirement@/requires/face')
   })
 
+  it('faceTexture: painted on the face mesh, so it uses the face', () => {
+    const assets = { makeup: 'assets/makeup.png', glitter: { src: 'assets/glitter.png', kind: 'spritesheet', frames: { cols: 4, rows: 2, fps: 12 } } }
+    const layer = { type: 'faceTexture', src: 'makeup', blend: 'multiply', opacity: 0.8, faces: 'first' }
+    expect(codes(validateManifest({ ...base, requires: {}, assets, layers: [layer] }).errors)).toEqual(['requires-face@/requires'])
+    const ok = validateManifest({ ...base, assets, layers: [layer, { type: 'faceTexture', src: 'glitter', rate: 0.5, loop: false }] })
+    expect(ok.errors).toEqual([])
+    expect(ok.warnings).toEqual([])
+  })
+
+  it('faceTexture: src follows the rules of image content, and anchoring properties are refused', () => {
+    const r = validateManifest({
+      ...base,
+      assets: { hat: 'assets/hat.glb', paint: 'assets/paint.png' },
+      params: {
+        look: { type: 'select', default: 'a', options: { a: { en: 'A' }, b: { en: 'B' } } },
+        custom: { type: 'asset', accept: ['image/png', 'model/gltf-binary'], optional: true },
+      },
+      layers: [
+        { type: 'faceTexture', src: { param: 'look', map: { a: 'paint', b: 'hat' } } },
+        { type: 'faceTexture', src: { param: 'custom' } },
+        { type: 'faceTexture', src: { pick: ['paint', 'missing'], by: 'face' } },
+        { type: 'faceTexture', src: 'paint', anchor: 'forehead' },
+      ],
+    })
+    expect(codes(r.errors)).toEqual([
+      'asset-kind@/layers/0/src/map/b',
+      'asset-accept@/params/custom/accept/1',
+      'unknown-asset@/layers/2/src/pick/1',
+      'unknown-property@/layers/3/anchor',
+    ])
+  })
+
   it('canvas without id, draw for a missing layer, unknown event', () => {
     const r = validateManifest({
       ...base,

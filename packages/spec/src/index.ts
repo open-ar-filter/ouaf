@@ -19,9 +19,10 @@ export {
   kindFromPath, type TAssetEntry, type TAssetKind, type TAssets
 } from './assets.ts'
 export {
-  Anchored, AnchorName, BUILTIN_LAYERS, CanvasLayer, ColorLayer, FacesSelector, LayerBase, type LayerTypeDef,
-  ModelLayer, ShaderLayer, Shape, type Stage, STAGES, StickerLayer, type TCanvasLayer, type TColorLayer, TextLayer,
-  type TLayer, type TModelLayer, type TShaderLayer, type TStickerLayer, type TTextLayer, type TWarpLayer, WarpLayer
+  Anchored, AnchorName, BUILTIN_LAYERS, CanvasLayer, ColorLayer, FacesSelector, FaceTextureLayer, LayerBase,
+  type LayerTypeDef, ModelLayer, ShaderLayer, Shape, type Stage, STAGES, StickerLayer, type TCanvasLayer,
+  type TColorLayer, TextLayer, type TFaceTextureLayer, type TLayer, type TModelLayer, type TShaderLayer,
+  type TStickerLayer, type TTextLayer, type TWarpLayer, WarpLayer
 } from './layers.ts'
 export {
   buildManifestSchema, Credit, EventOptions, FORMAT_VERSION, ManifestEnvelope, Requires, ScriptInfo, type TManifest,

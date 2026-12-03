@@ -36,6 +36,7 @@
           { "$ref": "#/$defs/TextLayer" },
           { "$ref": "#/$defs/StickerLayer" },
           { "$ref": "#/$defs/ModelLayer" },
+          { "$ref": "#/$defs/FaceTextureLayer" },
           { "$ref": "#/$defs/WarpLayer" },
           { "$ref": "#/$defs/ColorLayer" },
           { "$ref": "#/$defs/ShaderLayer" },
@@ -543,6 +544,37 @@
         }
       },
       "description": "Tuning of derived events, e.g. { \"mouthOpen\": { \"threshold\": 0.5 } }."
+    },
+    "FaceTextureLayer": {
+      "type": "object",
+      "required": ["type", "src"],
+      "properties": {
+        "type": { "type": "string", "const": "faceTexture" },
+        "id": { "$ref": "#/$defs/Id" },
+        "visible": { "$ref": "#/$defs/LayerBase.visible" },
+        "opacity": { "$ref": "#/$defs/LayerBase.opacity" },
+        "src": {
+          "anyOf": [{ "$ref": "#/$defs/AssetRef" }, { "$ref": "#/$defs/AssetPick" }, { "$ref": "#/$defs/AssetBinding" }],
+          "description": "Image, spritesheet or video painted on the UV template (docs/spec/face-uv-template.svg), a pick, or bound to a parameter.",
+          "x-content": "image",
+          "x-hint": "An asset reference, or { \"param\": \"<asset param>\" }, or { \"param\": \"<select param>\", \"map\": { \"<value>\": \"<asset>\" } }."
+        },
+        "blend": { "enum": ["normal", "add", "multiply", "screen"], "default": "normal" },
+        "faces": { "$ref": "#/$defs/FacesSelector" },
+        "loop": { "type": "boolean", "default": true, "description": "Video / spritesheet: loop playback." },
+        "autoplay": { "type": "boolean", "default": true },
+        "rate": {
+          "anyOf": [
+            { "type": "number", "minimum": 0, "maximum": 4, "default": 1, "description": "Playback rate." },
+            { "$ref": "#/$defs/Binding" }
+          ],
+          "description": "Playback rate.",
+          "x-bindable": true,
+          "x-hint": "Fixed value, { \"param\": \"name\" } or { \"bind\": \"face.…\" }."
+        }
+      },
+      "additionalProperties": false,
+      "description": "Image painted on the face (makeup, face paint, masks), following its expressions. The eyes and the inside of the mouth are never painted."
     },
     "FacesSelector": {
       "anyOf": [

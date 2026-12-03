@@ -14,8 +14,8 @@ const stageOf = (type: string, layer: Record<string, unknown> = {}) => {
 }
 
 describe('built-in layer types', () => {
-  it('are the seven types of v1, all from core 1.0, all in the registry', () => {
-    expect(BUILTIN_LAYERS.map((l) => l.type)).toEqual(['text', 'sticker', 'model', 'warp', 'color', 'shader', 'canvas'])
+  it('are the eight types of v1, all from core 1.0, all in the registry', () => {
+    expect(BUILTIN_LAYERS.map((l) => l.type)).toEqual(['text', 'sticker', 'model', 'faceTexture', 'warp', 'color', 'shader', 'canvas'])
     const reg = createRegistry()
     for (const l of BUILTIN_LAYERS) {
       expect(l).toMatchObject({ plugin: 'core', since: '1.0' })
@@ -31,8 +31,9 @@ describe('built-in layer types', () => {
     }
   })
 
-  it('model, warp and color have a fixed stage', () => {
+  it('model, faceTexture, warp and color have a fixed stage', () => {
     expect(stageOf('model', { overlay: true })).toBe('objects')
+    expect(stageOf('faceTexture')).toBe('face')
     expect(stageOf('warp')).toBe('warp')
     expect(stageOf('color')).toBe('color')
   })
@@ -66,6 +67,7 @@ describe('built-in layer types', () => {
       text: { text: 'hi' },
       sticker: { src: 'star' },
       model: { src: { shape: 'torus' } },
+      faceTexture: { src: 'makeup' },
       warp: { kind: 'bulge', anchor: 'leftEye' },
       color: {},
       shader: { src: 'assets/fx.frag' },
