@@ -125,8 +125,15 @@ missed frames, tracking **19–20 Hz**, 30 frames per second, 3.3 ms of main-thr
    amount, and it changes with the pose. `playground:caricature` runs and can be looked at; the plugin needs at least
    a deviation filtered over time, which the contract of amendment A3 allows. To judge on real faces before PR 4.
 2. **`scale` on the live face costs nothing more** (the `local` vertices are 468 × 9 multiply-adds, once per face).
-   `playground:morph` has both (`scaleOn`). **Decided** (maintainer, 2026-12-04): the format scales the live face,
-   around the anchor's live position, so enlarged eyes still close; there is no `scaleOn` property.
+   `playground:morph` has both (`scaleOn`). **Decided** (maintainer, 2026-12-04, after the format PR first specified
+   the live face): the format scales the **neutral face**, like the weights; there is no `scaleOn` property. The
+   live face was chosen so that enlarged eyes still close, as amendment A4 feared they would not. Compared on
+   `test-media/faces/selfie-bali.mp4` with the eyes (× 1.6) and the mouth (× 1.5) enlarged, eyes open (0.5 s) and
+   during the blink (1.5 s): on the neutral face the closed eye stays a closed line, slightly thicker; on the live
+   face the result is close, with a more visible ring at the edge of the region, and the landmark noise is
+   multiplied by `scale` − 1. The neutral field is the same for every person and frame, which is simpler to specify
+   and to test. A caricature, which does need the tracked face, is not a `scale`: it is the plugin's layer type
+   (PR 4), which reads `MorphFace.local`.
 3. **The skirt deforms what is near the face**: with the rounder head of `morph-snout`, a logo next to the head is
    stretched (`pesquet-talk`). Expected of a moved outline, as with a 2D warp, but it is the visible price of
    question 4 of the proposal.
@@ -139,7 +146,7 @@ missed frames, tracking **19–20 Hz**, 30 frames per second, 3.3 ms of main-thr
   picker's video file entry): `selfie-bali.mp4` has a blink at 1.5 s and a three-quarter view, `selfie-lowres.mp4` a
   frontal face with the mouth open, at 352 × 640. A sharp frontal clip is still missing from the set.
 - The Redmi measurements above.
-- `scale` reads the live face (amendment A4, finding 2).
+- `scale` reads the neutral face (amendment A4, finding 2): first specified on the live face, changed the same day.
 - Scripts get the tracked landmarks as `face.trackedLandmarks` (amendment A9), next to `face.landmarks`, the drawn
   face.
 

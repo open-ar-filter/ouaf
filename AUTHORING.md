@@ -257,7 +257,7 @@ region is placed on each `anchor` (one face anchor or a list of up to 8, default
 | `center` | `[0, 0, 0]` | centre of the region relative to the anchor, face units, anchor frame (-2 to 2), bindable |
 | `radius` | `1` | size of the region in face units (above 0, up to 3), or `[x, y, z]` for an ellipsoid, bindable; the move fades smoothly to none at the edge |
 | `offset` | `[0, 0, 0]` | move at the centre, face units, anchor frame (+z towards the camera; -1 to 1 each), bindable |
-| `scale` | `1` | scales the face around the centre (0.5 to 2), a number or `[x, y, z]`, bindable; an enlarged eye still blinks |
+| `scale` | `1` | scales the face around the centre (0.5 to 2), a number or `[x, y, z]`, bindable; the same change on every face and expression (an enlarged eye still blinks) |
 | `faces` | `all` | as on other layers |
 
 `opacity` fades the move (0: the real face, 1: the full morph): bind it to a param with a `transition` to animate a
