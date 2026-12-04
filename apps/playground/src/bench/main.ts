@@ -12,7 +12,7 @@
  */
 import { collectDeviceInfo } from '@ouaf/core/perf'
 import { createEngine, OfflineVideoSource, VERSION, type Engine, type EngineStats } from '@ouaf/core'
-import { loadDemos } from '../engine/demos.ts'
+import { loadDemos, underBase } from '../engine/demos.ts'
 import { playgroundPlugin } from '../engine/test-plugin.ts'
 import { BENCH_FORMAT, BENCH_VERSION, caseResult, change, markdown, parseReport, percent, type BenchCase, type BenchReport, type CaseResult } from './report.ts'
 
@@ -101,7 +101,7 @@ async function measure(c: BenchCase, warmup: number, frames: number, progress: (
     engine.on('error', (e) => errors.push(e.message))
     engine.on('warning', (w) => warnings.push(`${w.message} (${w.code})`))
     engine.on('stats', (s) => (stats = s))
-    if (c.filters.length > 0) await engine.setFilters(c.filters)
+    if (c.filters.length > 0) await engine.setFilters(c.filters.map(underBase))
     source = await OfflineVideoSource.open(new URL(`test-media/${c.clip}.mp4`, document.baseURI).href)
     const gl = canvas.getContext('webgl2')
     const pixel = new Uint8Array(4)

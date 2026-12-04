@@ -139,7 +139,7 @@ const sourceSelect = $<HTMLSelectElement>('lut-source')
 for (const clip of ['pesquet-closeup', 'pesquet-talk', 'pesquet-walk', 'two-faces', 'group-far']) sourceSelect.add(new Option(clip, clip))
 const playClip = () => {
   video.srcObject = null
-  video.src = `/test-media/${sourceSelect.value}.mp4`
+  video.src = new URL(`test-media/${sourceSelect.value}.mp4`, document.baseURI).href
   void video.play()
 }
 sourceSelect.addEventListener('change', playClip)

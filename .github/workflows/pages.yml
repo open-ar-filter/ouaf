@@ -1,0 +1,135 @@
+name: Pages
+
+# The playground on GitHub Pages (#257): the build of main at the site's root, and a preview of each pull request
+# under pr-preview/pr-<N>/, removed when the pull request is closed. Pages serves the `gh-pages` branch
+# (.github/scripts/publish-pages.sh writes it).
+#
+# A pull request from a fork gets no preview: its token cannot write, and a preview would publish code nobody has
+# reviewed on the project's origin. Never switch this workflow to `pull_request_target`.
+#
+# Actions are pinned by commit SHA, like ci.yml (#222).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, reopened, synchronize, closed]
+
+permissions:
+  contents: read
+
+# A newer push replaces the deployment of the same pull request (or of main) that is still building.
+concurrency:
+  group: pages-${{ github.event.pull_request.number || 'main' }}
+  cancel-in-progress: true
+
+env:
+  # Where the site is served, and where this build goes in it (`.`: the site itself).
+  SITE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+  SITE_PATH: /${{ github.event.repository.name }}/
+  TARGET: ${{ github.event_name == 'pull_request' && format('pr-preview/pr-{0}', github.event.pull_request.number) || '.' }}
+
+jobs:
+  build:
+    name: Build the playground
+    if: >-
+      github.event_name == 'push'
+      || (github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Cache the face models
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: apps/playground/models
+          key: models-${{ hashFiles('apps/playground/scripts/fetch-models.ts') }}
+
+      - name: Fetch the face models
+        run: npm run fetch-models
+
+      - name: Build
+        run: |
+          base=$SITE_PATH
+          [ "$TARGET" != . ] && base=$SITE_PATH$TARGET/
+          npm run build -w @ouaf/playground -- --base "$base"
+
+      - name: Keep what a public site should serve
+        working-directory: apps/playground/dist
+        run: |
+          # The malicious filters are test material: some hang the page on purpose (filters/evil/README.md).
+          rm -rf filters/evil
+          # The credits of the test clips (CC BY 4.0) and the licence of the demo filters travel with them.
+          cp ../../../test-media/README.md test-media/README.md
+          cp ../../../filters/LICENSE filters/LICENSE
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site
+          path: apps/playground/dist
+          retention-days: 1
+          if-no-files-found: error
+
+  publish:
+    name: Publish ${{ github.event_name == 'pull_request' && 'the preview' || 'the site' }}
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    environment:
+      name: ${{ github.event_name == 'pull_request' && 'pr-preview' || 'site' }}
+      url: ${{ steps.publish.outputs.url }}
+    steps:
+      # The publish script only: this job can write, so it installs and builds nothing.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site
+          path: site
+
+      - name: Publish on gh-pages
+        id: publish
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          .github/scripts/publish-pages.sh \
+            "https://x-access-token:$GITHUB_TOKEN@github.com/$GITHUB_REPOSITORY.git" gh-pages "$TARGET" site
+          url=$SITE_URL
+          [ "$TARGET" != . ] && url=$SITE_URL$TARGET/
+          echo "url=${url}engine.html" >> "$GITHUB_OUTPUT"
+          echo "Published at ${url}engine.html (Pages takes about a minute to serve it)." >> "$GITHUB_STEP_SUMMARY"
+
+  remove:
+    name: Remove the preview
+    if: >-
+      github.event_name == 'pull_request' && github.event.action == 'closed'
+      && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # From the default branch: the merge commit of a closed pull request may not exist any more.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Remove from gh-pages
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          .github/scripts/publish-pages.sh \
+            "https://x-access-token:$GITHUB_TOKEN@github.com/$GITHUB_REPOSITORY.git" gh-pages "$TARGET" --remove
