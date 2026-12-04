@@ -32,7 +32,7 @@ export interface FrameFaces {
 /**
  * Builds `frame.faces` for `uses`. `anchorNames`: the face anchors of the registry (spec §5.3).
  *
- * It allocates nothing per frame in the steady state (#129): the faces, their `pose`, `anchors` and `landmarks`, and
+ * It allocates nothing per frame in the steady state (#129): the faces, their `pose`, `anchors` and landmarks, and
  * the blendshape scores are reused from one build to the next, which the structured clone of `postMessage` allows (it
  * copies them at the call). The engine sends each build before the next one.
  */
@@ -41,6 +41,7 @@ export class FrameDataBuilder {
   readonly #blendshapes: boolean
   readonly #anchors: boolean
   readonly #landmarks: boolean
+  readonly #trackedLandmarks: boolean
   readonly #anchorNames: readonly string[]
   readonly #readers: ReturnType<FaceBindingData['resolve']>[] = []
   readonly #x = new Float64Array(1)
@@ -57,6 +58,7 @@ export class FrameDataBuilder {
     this.#blendshapes = uses.includes('face.blendshapes')
     this.#anchors = uses.includes('face.anchors')
     this.#landmarks = uses.includes('face.landmarks')
+    this.#trackedLandmarks = uses.includes('face.trackedLandmarks')
     this.#anchorNames = anchorNames
   }
 
@@ -83,6 +85,8 @@ export class FrameDataBuilder {
       }
       if (this.#anchors) this.#projectAnchors(src, i, face.anchors!)
       if (this.#landmarks) landmarksToDisplay(src.faces, i, src.videoToClip, face.landmarks)
+      // The face as tracked (spec §5.5). No morph is drawn yet (#50), so the drawn face is the tracked one.
+      if (this.#trackedLandmarks) landmarksToDisplay(src.faces, i, src.videoToClip, face.trackedLandmarks)
       faces[n++] = face
     }
     // The length changes only when the number of faces does.
@@ -99,6 +103,7 @@ export class FrameDataBuilder {
     }
     if (this.#anchors) face.anchors = {}
     if (this.#landmarks) face.landmarks = new Float32Array(LANDMARK_COUNT * 3)
+    if (this.#trackedLandmarks) face.trackedLandmarks = new Float32Array(LANDMARK_COUNT * 3)
     return face
   }
 

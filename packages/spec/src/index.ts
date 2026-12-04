@@ -20,8 +20,8 @@ export {
 } from './assets.ts'
 export {
   Anchored, AnchorName, BUILTIN_LAYERS, CanvasLayer, CanvasSource, ColorLayer, FacesSelector, FaceTextureLayer, LayerBase,
-  type LayerTypeDef, ModelLayer, ShaderLayer, Shape, type Stage, STAGES, StickerLayer, type TCanvasLayer, type TCanvasSource,
-  type TColorLayer, TextLayer, type TFaceTextureLayer, type TLayer, type TModelLayer, type TShaderLayer,
+  type LayerTypeDef, ModelLayer, MorphLayer, ShaderLayer, Shape, type Stage, STAGES, StickerLayer, type TCanvasLayer, type TCanvasSource,
+  type TColorLayer, TextLayer, type TFaceTextureLayer, type TLayer, type TModelLayer, type TMorphLayer, type TShaderLayer,
   type TStickerLayer, type TTextLayer, type TWarpLayer, WarpLayer
 } from './layers.ts'
 export {

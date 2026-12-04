@@ -9,7 +9,7 @@ import { ParamTypes, type ParamTypeName } from './params.ts'
 import { createRegistry, findEvent, type DataPathDef, type SpecRegistry } from './registry.ts'
 import { assetKind, kindFromPath, type TAssetEntry, type TAssetKind } from './assets.ts'
 import { CONTENT_KINDS, CONTENT_PARAM_TYPES, contentMediaTypes, contentProperties, isAssetBinding, type ContentKind } from './content.ts'
-import { CanvasSource, type TShaderLayer } from './layers.ts'
+import { CanvasSource, type TMorphLayer, type TShaderLayer } from './layers.ts'
 import { shaderNameProblem, shaderUses } from './shader.ts'
 import { mapKeyValue } from './bindings.ts'
 
@@ -588,6 +588,8 @@ function checkLayers(ctx: Ctx) {
     if (layer.type === 'color' && layer.region === 'face') ctx.usesFace = true // masked by the tracked face ovals
     if (layer.type === 'faceTexture') ctx.usesFace = true // painted on the tracked face mesh
     if (layer.type === 'shader') checkShader(ctx, layer as TShaderLayer, path)
+    if (layer.type === 'morph') ctx.usesFace = true // moves the tracked face mesh
+    if (layer.type === 'morph' && ctx.errors.length === before) checkMorph(ctx, layer as TMorphLayer, path)
     if (layer.id !== undefined) {
       if (ids.has(layer.id)) err(ctx, 'duplicate-id', `${path}/id`, `Duplicate layer id "${layer.id}" (already used by /layers/${ids.get(layer.id)}).`)
       ids.set(layer.id, i)
@@ -670,6 +672,42 @@ function checkShader(ctx: Ctx, layer: TShaderLayer, path: string) {
         'Use ouaf_resolution and uv for screen positions.')
     }
   })
+}
+
+/**
+ * Largest fixed in-plane `offset` of a `morph`, as a fraction of its radius, that cannot fold the image (spec §6.3):
+ * along the move, the falloff (1 − u²)² has a slope of at most 8 / (3√3) ≈ 1.54 per radius, so an offset above
+ * 1 / 1.54 ≈ 0.65 radius moves a point past its neighbour.
+ */
+const MORPH_FOLD_RATIO = 0.65
+
+/** Morph layers without schema errors (spec §6.3): face anchors only; a fixed morph that moves nothing, or folds. */
+function checkMorph(ctx: Ctx, layer: TMorphLayer, path: string) {
+  const anchors = layer.anchor === undefined ? [] : Array.isArray(layer.anchor) ? layer.anchor : [layer.anchor]
+  anchors.forEach((name, i) => {
+    const a = ctx.reg.anchors.get(name)
+    if (a && a.subject !== 'face') {
+      err(ctx, 'not-face-anchor', Array.isArray(layer.anchor) ? `${path}/anchor/${i}` : `${path}/anchor`,
+        `A morph moves the face: "${name}" is not a face anchor.`, 'Use a face anchor (section 5.3), e.g. "noseTip"; "head" is the default.')
+    }
+  })
+  const fixed = (v: unknown): v is number | number[] => typeof v === 'number' || Array.isArray(v)
+  const offset = layer.offset ?? [0, 0, 0]
+  const scale = layer.scale ?? 1
+  if (fixed(offset) && fixed(scale) && offset.every((c) => c === 0) && (typeof scale === 'number' ? scale === 1 : scale.every((c) => c === 1))) {
+    warn(ctx, 'morph-no-effect', path, 'This morph moves nothing: its "offset" is 0 and its "scale" 1.',
+      'Give it an "offset" (e.g. [0, 0, 0.3] pulls the region towards the camera) or a "scale", or bind one of them.')
+  }
+  const radius = layer.radius ?? 1
+  if (fixed(offset) && fixed(radius)) {
+    const [rx, ry] = typeof radius === 'number' ? [radius, radius] : radius
+    const ratio = Math.hypot(offset[0]! / rx!, offset[1]! / ry!)
+    if (ratio > MORPH_FOLD_RATIO) {
+      warn(ctx, 'morph-fold', `${path}/offset`,
+        `The move in the face plane (x, y) is ${ratio.toFixed(2)} of the radius: above ${MORPH_FOLD_RATIO}, the image folds over itself (doubled features).`,
+        `Make "radius" at least ${(Math.hypot(offset[0]!, offset[1]!) / MORPH_FOLD_RATIO).toFixed(2)}, or move less in x and y.`)
+    }
+  }
 }
 
 /** Package path of a shader reference: an `assets/…` path, or the `src` of a declared asset; none for `builtin:`. */

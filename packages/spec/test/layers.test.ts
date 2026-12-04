@@ -14,8 +14,8 @@ const stageOf = (type: string, layer: Record<string, unknown> = {}) => {
 }
 
 describe('built-in layer types', () => {
-  it('are the eight types of v1, all from core 1.0, all in the registry', () => {
-    expect(BUILTIN_LAYERS.map((l) => l.type)).toEqual(['text', 'sticker', 'model', 'faceTexture', 'warp', 'color', 'shader', 'canvas'])
+  it('are the nine types of v1, all from core 1.0, all in the registry', () => {
+    expect(BUILTIN_LAYERS.map((l) => l.type)).toEqual(['text', 'sticker', 'model', 'faceTexture', 'morph', 'warp', 'color', 'shader', 'canvas'])
     const reg = createRegistry()
     for (const l of BUILTIN_LAYERS) {
       expect(l).toMatchObject({ plugin: 'core', since: '1.0' })
@@ -31,9 +31,10 @@ describe('built-in layer types', () => {
     }
   })
 
-  it('model, faceTexture, warp and color have a fixed stage', () => {
+  it('model, faceTexture, morph, warp and color have a fixed stage', () => {
     expect(stageOf('model', { overlay: true })).toBe('objects')
     expect(stageOf('faceTexture')).toBe('face')
+    expect(stageOf('morph')).toBe('warp')
     expect(stageOf('warp')).toBe('warp')
     expect(stageOf('color')).toBe('color')
   })
@@ -68,6 +69,7 @@ describe('built-in layer types', () => {
       sticker: { src: 'star' },
       model: { src: { shape: 'torus' } },
       faceTexture: { src: 'makeup' },
+      morph: {},
       warp: { kind: 'bulge', anchor: 'leftEye' },
       color: {},
       shader: { src: 'assets/fx.frag' },
@@ -78,5 +80,35 @@ describe('built-in layer types', () => {
       expect(Value.Check(l.schema, layer)).toBe(true)
       expect(Value.Check(l.schema, { ...layer, colour: '#fff' })).toBe(false)
     }
+  })
+})
+
+describe('morph (spec §6.3, #50)', () => {
+  const schema = def('morph').schema
+  const ok = (layer: Record<string, unknown>) => Value.Check(schema, { type: 'morph', ...layer })
+
+  it('takes one or several face anchors, a centre, a radius or an ellipsoid, an offset and a scale', () => {
+    expect(ok({ anchor: 'noseTip', center: [0, -0.3, 0], radius: 1.1, offset: [0, -0.05, 0.55], scale: [1.3, 1, 1] })).toBe(true)
+    expect(ok({ anchor: ['leftEye', 'rightEye'], radius: [0.4, 0.3, 0.4], scale: 1.4, faces: 'first' })).toBe(true)
+    expect(ok({ offset: { param: 'snout' }, scale: { bind: 'face.blendshapes.jawOpen', range: [0, 1], to: [1, 1.5] } })).toBe(true)
+    expect(ok({ anchor: [] })).toBe(false)
+  })
+
+  it('bounds each value: centre ±2, radius above 0 up to 3, offset ±1, scale 0.5 to 2', () => {
+    expect(ok({ center: [2, -2, 2] })).toBe(true)
+    expect(ok({ center: [0, 2.1, 0] })).toBe(false)
+    expect(ok({ radius: 3 })).toBe(true)
+    expect(ok({ radius: 0 })).toBe(false)
+    expect(ok({ radius: [1, 0, 1] })).toBe(false)
+    expect(ok({ radius: [1, 3.5, 1] })).toBe(false)
+    expect(ok({ offset: [1, -1, 1] })).toBe(true)
+    expect(ok({ offset: [0, 0, 1.2] })).toBe(false)
+    expect(ok({ scale: 0.5 })).toBe(true)
+    expect(ok({ scale: 0.4 })).toBe(false)
+    expect(ok({ scale: [1, 2.5, 1] })).toBe(false)
+  })
+
+  it('has no anchoring properties of objects', () => {
+    for (const prop of ['rotation', 'size', 'orient', 'follow', 'overlay']) expect(ok({ [prop]: 1 })).toBe(false)
   })
 })

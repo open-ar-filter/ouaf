@@ -37,6 +37,7 @@
           { "$ref": "#/$defs/StickerLayer" },
           { "$ref": "#/$defs/ModelLayer" },
           { "$ref": "#/$defs/FaceTextureLayer" },
+          { "$ref": "#/$defs/MorphLayer" },
           { "$ref": "#/$defs/WarpLayer" },
           { "$ref": "#/$defs/ColorLayer" },
           { "$ref": "#/$defs/ShaderLayer" },
@@ -691,6 +692,119 @@
       "additionalProperties": false,
       "description": "3D object attached to an anchor."
     },
+    "MorphLayer": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": { "type": "string", "const": "morph" },
+        "id": { "$ref": "#/$defs/Id" },
+        "visible": { "$ref": "#/$defs/LayerBase.visible" },
+        "opacity": { "$ref": "#/$defs/LayerBase.opacity" },
+        "anchor": {
+          "anyOf": [
+            { "$ref": "#/$defs/AnchorName" },
+            { "type": "array", "items": { "$ref": "#/$defs/AnchorName" }, "minItems": 1, "maxItems": 8 }
+          ],
+          "default": "head",
+          "description": "Face anchor(s) the region is placed on, one region per anchor. Not \"screen\"."
+        },
+        "center": {
+          "anyOf": [
+            {
+              "type": "array",
+              "additionalItems": false,
+              "items": [
+                { "type": "number", "minimum": -2, "maximum": 2 },
+                { "type": "number", "minimum": -2, "maximum": 2 },
+                { "type": "number", "minimum": -2, "maximum": 2 }
+              ],
+              "minItems": 3,
+              "description": "Centre of the region relative to the anchor, in face units, anchor frame.",
+              "default": [0, 0, 0]
+            },
+            { "$ref": "#/$defs/Binding" }
+          ],
+          "description": "Centre of the region relative to the anchor, in face units, anchor frame.",
+          "x-bindable": true,
+          "x-hint": "Fixed value, { \"param\": \"name\" } or { \"bind\": \"face.…\" }."
+        },
+        "radius": {
+          "anyOf": [
+            {
+              "anyOf": [
+                { "type": "number", "exclusiveMinimum": 0, "maximum": 3 },
+                {
+                  "type": "array",
+                  "additionalItems": false,
+                  "items": [
+                    { "type": "number", "exclusiveMinimum": 0, "maximum": 3 },
+                    { "type": "number", "exclusiveMinimum": 0, "maximum": 3 },
+                    { "type": "number", "exclusiveMinimum": 0, "maximum": 3 }
+                  ],
+                  "minItems": 3,
+                  "description": "[x, y, z]"
+                }
+              ],
+              "default": 1,
+              "description": "Radius of the region in face units, or [x, y, z] for an ellipsoid. The move fades smoothly to none at the edge."
+            },
+            { "$ref": "#/$defs/Binding" }
+          ],
+          "description": "Radius of the region in face units, or [x, y, z] for an ellipsoid. The move fades smoothly to none at the edge.",
+          "x-bindable": true,
+          "x-hint": "Fixed value, { \"param\": \"name\" } or { \"bind\": \"face.…\" }."
+        },
+        "offset": {
+          "anyOf": [
+            {
+              "type": "array",
+              "additionalItems": false,
+              "items": [
+                { "type": "number", "minimum": -1, "maximum": 1 },
+                { "type": "number", "minimum": -1, "maximum": 1 },
+                { "type": "number", "minimum": -1, "maximum": 1 }
+              ],
+              "minItems": 3,
+              "description": "Move at the centre of the region, in face units, anchor frame (+z towards the camera).",
+              "default": [0, 0, 0]
+            },
+            { "$ref": "#/$defs/Binding" }
+          ],
+          "description": "Move at the centre of the region, in face units, anchor frame (+z towards the camera).",
+          "x-bindable": true,
+          "x-hint": "Fixed value, { \"param\": \"name\" } or { \"bind\": \"face.…\" }."
+        },
+        "scale": {
+          "anyOf": [
+            {
+              "anyOf": [
+                { "type": "number", "minimum": 0.5, "maximum": 2 },
+                {
+                  "type": "array",
+                  "additionalItems": false,
+                  "items": [
+                    { "type": "number", "minimum": 0.5, "maximum": 2 },
+                    { "type": "number", "minimum": 0.5, "maximum": 2 },
+                    { "type": "number", "minimum": 0.5, "maximum": 2 }
+                  ],
+                  "minItems": 3,
+                  "description": "[x, y, z]"
+                }
+              ],
+              "default": 1,
+              "description": "Scale of the face around the centre of the region, a number or [x, y, z]."
+            },
+            { "$ref": "#/$defs/Binding" }
+          ],
+          "description": "Scale of the face around the centre of the region, a number or [x, y, z].",
+          "x-bindable": true,
+          "x-hint": "Fixed value, { \"param\": \"name\" } or { \"bind\": \"face.…\" }."
+        },
+        "faces": { "$ref": "#/$defs/FacesSelector" }
+      },
+      "additionalProperties": false,
+      "description": "Moves the face mesh in 3D (a longer nose, a snout, a rounder head) and redraws the image on it; objects follow. opacity fades the move."
+    },
     "Name": {
       "type": "string",
       "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
@@ -824,7 +938,9 @@
           "items": {
             "type": "string",
             "x-registry": "scriptData",
-            "examples": ["face.pose", "face.blendshapes", "face.anchors", "face.landmarks", "pairs"]
+            "examples": [
+              "face.pose", "face.blendshapes", "face.anchors", "face.landmarks", "face.trackedLandmarks", "pairs"
+            ]
           },
           "uniqueItems": true,
           "description": "Data sent to the script (minimization). Default: face.pose and face.blendshapes."

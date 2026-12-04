@@ -156,7 +156,8 @@ const SCRIPT_DATA: ScriptDataDef[] = [
   { name: 'face.pose', description: 'Head pose (yaw, pitch, roll) and size.', default: true },
   { name: 'face.blendshapes', description: 'The 52 blendshapes.', default: true },
   { name: 'face.anchors', description: 'Position of the anchors in display space, normalized (collisions, mini-games).', default: false },
-  { name: 'face.landmarks', description: 'The 478 face landmarks (display space, normalized).', default: false },
+  { name: 'face.landmarks', description: 'The 478 face landmarks (display space, normalized), of the face as drawn (moved by morphs).', default: false },
+  { name: 'face.trackedLandmarks', description: 'The 478 face landmarks of the face as tracked, before any morph (display space, normalized).', default: false },
   { name: 'pairs', description: 'Distance and contact between each pair of faces (frame.pairs).', default: false },
 ]
 

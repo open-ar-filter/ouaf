@@ -200,6 +200,49 @@ export const WarpLayer = layerType(
   'Image deformation around anchors (big eyes, stretched face…). Also deforms face textures.',
 )
 
+/** `[x, y, z]` with every component in [min, max]. */
+const BoundedVec3 = (min: number, max: number, exclusiveMin = false) => {
+  const n = Type.Number(exclusiveMin ? { exclusiveMinimum: min, maximum: max } : { minimum: min, maximum: max })
+  return Type.Tuple([n, n, n], { description: '[x, y, z]' })
+}
+
+/** Schema of the `morph` layer (spec §6.3, §5.5): a region of the face mesh moved and scaled in 3D. */
+export const MorphLayer = layerType(
+  'morph',
+  {
+    anchor: Type.Optional(
+      Type.Union([AnchorName, Type.Array(AnchorName, { minItems: 1, maxItems: 8 })], {
+        default: 'head',
+        description: 'Face anchor(s) the region is placed on, one region per anchor. Not "screen".',
+      }),
+    ),
+    center: Type.Optional(
+      Bindable({ ...BoundedVec3(-2, 2), default: [0, 0, 0], description: 'Centre of the region relative to the anchor, in face units, anchor frame.' }),
+    ),
+    radius: Type.Optional(
+      Bindable(
+        Type.Union([Type.Number({ exclusiveMinimum: 0, maximum: 3 }), BoundedVec3(0, 3, true)], {
+          default: 1,
+          description: 'Radius of the region in face units, or [x, y, z] for an ellipsoid. The move fades smoothly to none at the edge.',
+        }),
+      ),
+    ),
+    offset: Type.Optional(
+      Bindable({ ...BoundedVec3(-1, 1), default: [0, 0, 0], description: 'Move at the centre of the region, in face units, anchor frame (+z towards the camera).' }),
+    ),
+    scale: Type.Optional(
+      Bindable(
+        Type.Union([Type.Number({ minimum: 0.5, maximum: 2 }), BoundedVec3(0.5, 2)], {
+          default: 1,
+          description: 'Scale of the face around the centre of the region, a number or [x, y, z].',
+        }),
+      ),
+    ),
+    faces: Type.Optional(FacesSelector),
+  },
+  'Moves the face mesh in 3D (a longer nose, a snout, a rounder head) and redraws the image on it; objects follow. opacity fades the move.',
+)
+
 const Amount = (description: string, min = -1, max = 1) => Type.Optional(Bindable(Type.Number({ minimum: min, maximum: max, default: 0, description })))
 
 /** Schema of the `color` layer (spec §7). */
@@ -280,6 +323,7 @@ export const BUILTIN_LAYERS: LayerTypeDef[] = [
   { type: 'sticker', schema: StickerLayer, stage: (l) => (l.overlay ? 'overlay' : 'objects'), plugin: 'core', since: '1.0', anchored: true },
   { type: 'model', schema: ModelLayer, stage: 'objects', plugin: 'core', since: '1.0', anchored: true },
   { type: 'faceTexture', schema: FaceTextureLayer, stage: 'face', plugin: 'core', since: '1.0', anchored: false },
+  { type: 'morph', schema: MorphLayer, stage: 'warp', plugin: 'core', since: '1.0', anchored: false },
   { type: 'warp', schema: WarpLayer, stage: 'warp', plugin: 'core', since: '1.0', anchored: false },
   { type: 'color', schema: ColorLayer, stage: 'color', plugin: 'core', since: '1.0', anchored: false },
   {
@@ -303,6 +347,8 @@ export type TModelLayer = Static<typeof ModelLayer>
 export type TCanvasSource = Static<typeof CanvasSource>
 /** A `faceTexture` layer (`FaceTextureLayer`). */
 export type TFaceTextureLayer = Static<typeof FaceTextureLayer>
+/** A `morph` layer (`MorphLayer`). */
+export type TMorphLayer = Static<typeof MorphLayer>
 /** A `warp` layer (`WarpLayer`). */
 export type TWarpLayer = Static<typeof WarpLayer>
 /** A `color` layer (`ColorLayer`). */
@@ -317,6 +363,7 @@ export type TLayer =
   | TStickerLayer
   | TModelLayer
   | TFaceTextureLayer
+  | TMorphLayer
   | TWarpLayer
   | TColorLayer
   | TShaderLayer

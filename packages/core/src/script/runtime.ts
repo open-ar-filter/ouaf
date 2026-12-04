@@ -55,6 +55,7 @@ export interface WireFace {
   size?: number
   anchors?: Record<string, [number, number]>
   landmarks?: Float32Array
+  trackedLandmarks?: Float32Array
 }
 
 /** A queued event: face events carry the face id; `paramChange` and messages their payload. */
