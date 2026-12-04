@@ -265,8 +265,9 @@ transformation. The moves of every morph of the stack add up; the engine limits 
 The region's weights are taken on an average face, so it does not slide when the mouth opens. Needs
 `requires.face`. Keep a sideways move (`offset` x, y) under about 0.65 × `radius`, or the image folds over itself
 (`ouaf validate` warns, `morph-fold`); what surrounds the face (hair, neck, background) stretches to meet a moved
-outline, and stretched parts blur (there is no relighting: paint shading in a `faceTexture` if needed). Not drawn
-by the engine yet (section 14).
+outline, and stretched parts blur (there is no relighting: paint shading in a `faceTexture` if needed). Try it with
+`ouaf preview` on a frontal and a three-quarter reference (`--references test-media/faces/all.json --ref talk --ref
+three-quarter`), and on the engine page with `&mesh` to see the moved mesh.
 
 ```json ouaf=layer
 { "type": "morph", "anchor": "noseTip", "center": [0, -0.3, 0], "radius": 1.1, "offset": [0, -0.05, 0.55], "scale": [1.3, 1, 1] }
@@ -655,8 +656,6 @@ clip next to the demos and the baselines (no filter, tracking alone), and copies
 
 Specified, or reserved, but not working in the reference engine today. Do not rely on them:
 
-- `morph` layers (section 5): specified and checked by `ouaf validate`, but the engine does not draw them yet and
-  refuses a filter that has one (`unknown-layer-type`). Until then, `face.trackedLandmarks` equals `face.landmarks`.
 - A host file as a video or spritesheet sticker (only images), or as a shader texture: `textures` take assets only.
 - Starting a sticker with `autoplay: false` from a script; `f.sound()` and audio assets; `lottie` and `data` assets
   (reserved: import JSON in `filter.ts`, section 6).

@@ -16,6 +16,7 @@ import { colorPlugin } from '../layers/color/index.ts'
 import { faceTexturePlugin } from '../layers/face-texture/index.ts'
 import { shaderPlugin } from '../layers/shader/index.ts'
 import { modelPlugin } from '../layers/model/index.ts'
+import { morphPlugin } from '../layers/morph/index.ts'
 import { stickerPlugin } from '../layers/sticker/index.ts'
 import { textPlugin } from '../layers/text/index.ts'
 import { warpPlugin } from '../layers/warp/index.ts'
@@ -366,6 +367,7 @@ export function builtinPlugins(): OuafPlugin[] {
     stickerPlugin,
     modelPlugin,
     faceTexturePlugin,
+    morphPlugin,
     warpPlugin,
     colorPlugin,
     shaderPlugin,

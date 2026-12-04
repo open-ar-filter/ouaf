@@ -421,7 +421,7 @@ export function createModel(decl: LayerDecl, ctx: LayerContext, options: ModelOp
         inst.holder.visible = shown
         const occluder = inst.occluder
         if (occluder) {
-          if (shown && anchors.face(face, 'head', 'rigid', headMatrix)) occluders!.place(occluder, frame.faces, face, frame.mirrored, headMatrix)
+          if (shown && anchors.face(face, 'head', 'rigid', headMatrix)) occluders!.place(occluder, frame.faces, face, frame.mirrored, headMatrix, frame.drawnMesh(face))
           else occluders!.hide(occluder)
         }
       }

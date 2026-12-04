@@ -202,9 +202,8 @@ describe('region morph', () => {
   const nose = morphAnchor('noseTip')
 
   it('places anchors on the canonical face', () => {
-    expect(nose.landmarks).toEqual([1])
     for (let k = 0; k < 3; k++) expect(nose.origin[k]).toBeCloseTo(CANONICAL_MESH[3 + k]!, 5)
-    expect(morphAnchor('head')).toEqual({ origin: [0, 0, 0], landmarks: [] })
+    expect(morphAnchor('head')).toEqual({ origin: [0, 0, 0] })
   })
 
   it('translates by the offset at the centre, less towards the radius, nothing outside', () => {
@@ -258,31 +257,6 @@ describe('region morph', () => {
     expect(Array.from(mirrored)).toEqual(Array.from(plain))
   })
 
-  it('scales the live face when given its local vertices', () => {
-    const shape = new FaceShape(1)
-    shape.begin(faceAt({ yaw: 20 }), false)
-    shape.usable(0)
-    const local = shape.local(0)
-    const canonical = new Float32Array(SHAPE_STRIDE)
-    const live = new Float32Array(SHAPE_STRIDE)
-    const v = values({ scale: [1.4, 1.4, 1.4], offset: [0, 0, 0.2] })
-    addRegionMorph(canonical, nose, false, v)
-    addRegionMorph(live, nose, false, v, local)
-    // On a canonical face both read the same shape.
-    for (let i = 0; i < SHAPE_STRIDE; i++) expect(live[i]).toBeCloseTo(canonical[i]!, 2)
-    // A nose twice as long is scaled twice as much.
-    const long = Float32Array.from(local)
-    for (let i = 0; i < FACE_MESH_VERTICES; i++) long[i * 3 + 2] = local[3 + 2]! + (local[i * 3 + 2]! - local[3 + 2]!) * 2
-    const stretched = new Float32Array(SHAPE_STRIDE)
-    addRegionMorph(stretched, nose, false, values({ scale: [1.4, 1.4, 1.4] }), long)
-    const plain = new Float32Array(SHAPE_STRIDE)
-    addRegionMorph(plain, nose, false, values({ scale: [1.4, 1.4, 1.4] }), local)
-    expect(stretched[48 * 3 + 2]).toBeCloseTo(plain[48 * 3 + 2]! * 2, 4)
-    // The head anchor has no landmarks: its live centre is the head origin.
-    const head = new Float32Array(SHAPE_STRIDE)
-    addRegionMorph(head, morphAnchor('head'), false, values({ radius: [3, 3, 3], scale: [1.1, 1.1, 1.1] }), local)
-    expect(head[3 + 2]).toBeGreaterThan(0)
-  })
 })
 
 /** Signed area (pixels², y up) of triangle `t` of an index buffer, from clip-space positions. */
@@ -592,7 +566,8 @@ describe('morphs do not allocate per frame', () => {
       addRegionMorph(scratch, nose, mirrored, snout)
       shape.add(0, scratch, full)
       scratch.fill(0)
-      addRegionMorph(scratch, head, mirrored, round, shape.local(0))
+      addRegionMorph(scratch, head, mirrored, round)
+      shape.local(0)
       shape.add(0, scratch, half)
       shape.finish(0)
       pass.setFrame(shape, frame)

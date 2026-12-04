@@ -1,8 +1,9 @@
 # Face morphs: moving the face mesh and redrawing the image on it (#50)
 
-Status: **pipeline in the engine, behind playground-only layer types** (2026-12-04, PR 1 of #50, #256). **In the
-format** since `1.0.0-draft.5` (PR 2: spec §5.5 and §6.3), not drawn by the `morph` layer type yet (PR 3). The
-maintainer's visual review passed, and the Redmi Note 11S measurements passed the gate (below).
+Status: **in the engine and the format** (2026-12-04). The pipeline came with PR 1 (#256), the format with PR 2
+(`1.0.0-draft.5`, spec §5.5 and §6.3, #259, #260), the built-in `morph` layer type and the face as drawn (anchors,
+occluder, masks, shader inputs, script data) with PR 3. The plugin hook (`registerTrackingObserver`, the caricature
+plugin) is PR 4. The maintainer's visual review passed, and the Redmi Note 11S measurements passed the gate (below).
 
 ## Question
 
@@ -23,12 +24,33 @@ what PR 1 built, what it measured, and what it found that changes the plan.
 | Geometry | `layers/morph/geometry.ts` | Silhouette (convex hull on screen), skirt, fill, and the two positions of every vertex (drawn, source). |
 | Pass | `layers/morph/pass.ts` | One pass for the stack, first in the `warp` stage: copy, skirts and fills without depth (farthest face first), then the closed meshes, both sides, with a depth test. |
 | Hook | `engine/layer-type.ts`, `engine/engine.ts` | `MorphLayer.displace(face, out, opacity)`; the engine sums the layers per face. Experimental until PR 4. |
-| Playground | `apps/playground/src/engine/test-plugin.ts` | `playground:morph` (the proposed vocabulary, plus `scaleOn`), `playground:caricature` (throwaway), `/engine.html?…&mesh` (wireframe). |
-| Fixtures | `filters/fixtures/morph-*` | `morph-snout`, `morph-snout-fur`, `morph-shrink` (inward), `morph-caricature`; bench cases `morph: snout` and `morph: snout + fur`. |
+| Playground | `apps/playground/src/engine/test-plugin.ts` | `playground:caricature` (throwaway), `/engine.html?…&mesh` (wireframe). PR 1 also had `playground:morph` (the proposed vocabulary, plus `scaleOn`), replaced by the `morph` layer type in PR 3. |
+| Fixtures | `filters/fixtures/morph-*` | `morph-snout`, `morph-snout-fur`, `morph-shrink` (inward), `morph-caricature`, `morph-snout-nose` (a sticker on the snout, PR 3); bench cases `morph: snout` and `morph: snout + fur`. |
 
-Not built here, as planned: the format (PR 2), anchors, occluder, masks and script data on the drawn face (PR 3), the
-plugin package and the replacement of `registerLandmarkModifier` (PR 4). In this version **only the image moves**: a
-sticker on `noseTip` stays on the tracked nose.
+Not built in PR 1, as planned: the format (PR 2), anchors, occluder, masks and script data on the drawn face (PR 3),
+the plugin package and the replacement of `registerLandmarkModifier` (PR 4).
+
+## What PR 3 adds: the `morph` layer and the face as drawn
+
+| Part | Where | What |
+|---|---|---|
+| Layer type | `layers/morph/layer.ts`, `index.ts` | The built-in `morph` (spec §6.3): one region per anchor (`field.ts`), its properties evaluated per face, `faces`, `visible`, `opacity`. `playground:morph` is gone; the fixtures use `morph`. |
+| Order | `engine/engine.ts` | The morph layers are updated and summed **before** the other layers' `update`, so objects are placed on the drawn face whatever the stack order. |
+| Anchors | `engine/anchor-provider.ts` | `DrawnAnchors` (`FrameContext.anchors`): the tracked anchor translated by the mean move of its landmarks through the head frame (`FaceShape.anchorMove`); `head` and plugin anchors never move. `FrameContext.trackedAnchors` keeps the tracked ones. |
+| Landmarks | `anchoring/face-shape.ts` | `FaceShape.writeLandmarks` gives `FrameContext.drawnFaces`: each mesh vertex moved by the change of its projection (x, y) and of its relative depth (z, at the slope `writeFaceMesh` uses, read from the two vertices farthest apart in z), each iris (468–472 right, 473–477 left) by the mean move of its eye's contour. Without a morph, `drawnFaces` is the tracked frame itself. |
+| Readers | layers, `script/frame-data.ts` | Drawn: objects, `warp` centres, the head occluder (`FrameContext.drawnMesh`), `region: "face"`, `post` shaders, script `anchors` and `landmarks`. Tracked: `faceTexture` and `face` shaders, `background` shaders, events, pair contacts, bindings, script `pose`, `blendshapes`, `trackedLandmarks`. |
+
+Choices to check:
+
+- **The drawn landmarks are not re-derived from the drawn mesh with `writeFaceMesh`.** That function rescales depth
+  from the landmarks themselves (the basis depth), so a moved nose would change the depth of the whole face. The
+  occluder therefore takes the drawn vertices directly, and the landmarks (2D masks, scripts) are the drawn mesh
+  projected back.
+- **The iris mapping** follows MediaPipe's (`FACEMESH_RIGHT_IRIS` 469–472 with `FACEMESH_RIGHT_EYE`); no other part of
+  the engine used the irises before. The synthetic faces of the tests put them elsewhere, which does not matter: the
+  test checks the move, not the place.
+- **An anchor a plugin adds** (no landmarks on the face mesh) is not moved, and a `morph` placed on one warns at load
+  and adds nothing there.
 
 ## Choices made while building, and why
 
@@ -152,7 +174,9 @@ missed frames, tracking **19–20 Hz**, 30 frames per second, 3.3 ms of main-thr
 
 ## Still open
 
-- `ouaf preview` of a morph fixture on `faces/three-quarter.jpg`, a two-export determinism test, and reference
-  screenshots: they come with the `morph` layer of the format (PR 3), since the fixtures use a playground plugin.
-  The proposal also named `faces/profile.jpg`: the tracker finds no face on it (`faces: 0` in
-  `test-media/faces/all.json`), so the profile case stays on `pesquet-closeup`.
+- Determinism is checked with `ouaf preview` (two runs of `morph-snout-nose` on `talk` and `three-quarter`, the same
+  pixels), not with two `engine.export` runs of a clip; no reference screenshot of a morph is committed yet (the dog
+  filter's demo will have one). The proposal also named `faces/profile.jpg`: the tracker finds no face on it
+  (`faces: 0` in `test-media/faces/all.json`), so the profile case stays on `pesquet-closeup` in the browser tests.
+- A head occluder behind a rounder head (ears with `occlusion: "head"`) is checked in Node only (the occluder gets
+  the drawn mesh); the dog filter will show it.

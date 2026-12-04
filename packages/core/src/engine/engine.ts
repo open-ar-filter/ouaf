@@ -22,6 +22,7 @@
 import { resolveBuiltin } from '@ouaf/builtins'
 import { createRegistry, extendRegistry, type SpecRegistry, type Stage } from '@ouaf/spec'
 import { createFaceFrame, type FaceFrame } from '../face.ts'
+import { copyFaceFrame } from '../face-frame-buffer.ts'
 import { FrameScheduler, type VideoFrameInfo } from '../scheduler.ts'
 import type { VideoSource } from '../video-source.ts'
 import { OfflineVideoSource } from '../offline-video.ts'
@@ -31,7 +32,7 @@ import type { FitMode } from '../viewport.ts'
 import type { Capability, GovernorTuning, PerformanceState } from './governor.ts'
 import { BACKEND_STORE_PREFIX, localBackendStore } from './backend-choice.ts'
 import type { ResolutionTuning } from './resolution-governor.ts'
-import { FaceAnchors } from './anchor-provider.ts'
+import { DrawnAnchors, FaceAnchors } from './anchor-provider.ts'
 import { CORE_LOADERS, memorySource, urlSource, type AssetLoader, type FilterSource, type LoaderKind, type PreloadedAssets } from './assets.ts'
 import { fetchPackage, isPackageUrl, packageSource } from './package.ts'
 import { builtinPlugins } from './builtin.ts'
@@ -347,7 +348,9 @@ export class Engine {
   })
   #compositor: EngineView
   #outputs = new Outputs()
+  /** Anchors of the tracked faces, and of the faces as drawn (spec §5.5). */
   #anchors: FaceAnchors
+  #drawnAnchors: DrawnAnchors
   /** Face ids, smoothing, expression and pair events of the tracking results (spec §5.4, §13). */
   #faceEvents: FaceEvents
   #bindingData = new FaceBindingData(createFaceFrame(1))
@@ -385,6 +388,8 @@ export class Engine {
   #morphScratch = new Float32Array(SHAPE_STRIDE)
   #morphOpacity = new Float64Array(1)
   #morphFace: MorphFaceState
+  /** The faces as drawn when a face is morphed (`FrameContext.drawnFaces`). */
+  #drawnFrame: FaceFrame
   #objects: ObjectLayer[] = []
   #frame: { -readonly [K in keyof FrameContext]: FrameContext[K] }
   /** What scripts read their `frame.faces` from (spec §12.4). */
@@ -433,6 +438,8 @@ export class Engine {
     this.#anchors = new FaceAnchors(createFaceFrame(1), this.#compositor.camera)
     this.#faceEvents = new FaceEvents(maxFaces, this.#bindingData)
     this.#shape = new FaceShape(maxFaces)
+    this.#drawnAnchors = new DrawnAnchors(this.#anchors, this.#shape)
+    this.#drawnFrame = createFaceFrame(maxFaces)
     this.#morphFace = new MorphFaceState(this.#shape, this.#drawnFaces)
     for (const loader of CORE_LOADERS) for (const kind of loader.kinds) this.#loaders.set(kind, loader)
 
@@ -462,7 +469,10 @@ export class Engine {
       now: 0,
       dt: 0,
       faces: this.#tracking.faces,
-      anchors: this.#anchors,
+      anchors: this.#drawnAnchors,
+      trackedAnchors: this.#anchors,
+      drawnFaces: this.#tracking.faces,
+      drawnMesh: (face) => (this.#shape.morphed(face) ? this.#shape.drawn(face) : undefined),
       width: this.#compositor.width,
       height: this.#compositor.height,
       mirrored: false,
@@ -472,7 +482,10 @@ export class Engine {
       get faces() {
         return engine.#drawnFaces
       },
-      anchors: this.#anchors,
+      get trackedFaces() {
+        return engine.#frame.faces
+      },
+      anchors: this.#drawnAnchors,
       bindingData: this.#bindingData,
       camera: this.#compositor.camera,
       get videoToClip() {
@@ -1053,7 +1066,10 @@ export class Engine {
     frame.mirrored = compositor.mirrored
     this.#lastNow = now
 
+    // The drawn faces are the tracked ones until the morphs move them (spec §5.5). Pair contacts read the tracked faces.
     this.#drawnFaces = faces
+    frame.drawnFaces = faces
+    this.#shape.begin(faces, compositor.mirrored)
     this.#faceEvents.detectPairs(faces, time, this.#stack, this.#anchors, compositor)
     for (let i = 0; i < this.#stack.length; i++) {
       const filter = this.#stack[i]!
@@ -1074,10 +1090,19 @@ export class Engine {
         continue
       }
       filter.layersRunning = true
-      for (let l = 0; l < layers.length; l++) layers[l]!.instance.update(frame)
+    }
+    // The morphs first: the other layers are placed on the faces they draw (spec §5.5).
+    if (this.#morphs.length > 0) this.#sumMorphs(frame)
+    for (let i = 0; i < this.#stack.length; i++) {
+      const filter = this.#stack[i]!
+      if (!filter.active) continue
+      const layers = filter.layers
+      for (let l = 0; l < layers.length; l++) {
+        const instance = layers[l]!.instance
+        if (instance.kind !== 'morph') instance.update(frame)
+      }
     }
     for (let i = 0; i < this.#renderPasses.length; i++) this.#renderPasses[i]!.update(frame)
-    if (this.#morphs.length > 0) this.#sumMorphs(frame)
 
     if (this.#gpu.lost) return
     this.#gpu.markDraws(start)
@@ -1189,16 +1214,17 @@ export class Engine {
   #drawnFaces: FaceFrame = createFaceFrame(1)
 
   /**
-   * Sums the displacements of the stack's morph layers for each face of the frame (#50), and hands the result to the
-   * morph pass, which redraws the image on the morphed faces at the start of the `warp` stage.
+   * Updates the stack's morph layers and sums their displacements for each face of the frame (spec §6.3), then makes
+   * the faces as drawn (spec §5.5: `FrameContext.anchors`, `drawnFaces`, `drawnMesh`) and hands the shape to the morph
+   * pass, which redraws the image on the morphed faces at the start of the `warp` stage.
    */
-  #sumMorphs(frame: FrameContext): void {
+  #sumMorphs(frame: { -readonly [K in keyof FrameContext]: FrameContext[K] }): void {
     const shape = this.#shape
     const morphs = this.#morphs
     const scratch = this.#morphScratch
     const opacity = this.#morphOpacity
     const face = this.#morphFace
-    shape.begin(frame.faces, frame.mirrored)
+    for (let m = 0; m < morphs.length; m++) morphs[m]!.update(frame)
     face.faces = frame.faces
     face.mirrored = frame.mirrored
     face.time = frame.time
@@ -1213,6 +1239,14 @@ export class Engine {
         if (morphs[m]!.displace(face, scratch, opacity)) shape.add(slot, scratch, opacity)
       }
       shape.finish(slot)
+    }
+    let morphed = false
+    for (let slot = 0; slot < count; slot++) if (shape.morphed(slot)) morphed = true
+    if (morphed) {
+      const drawn = copyFaceFrame(frame.faces, this.#drawnFrame)
+      for (let slot = 0; slot < count; slot++) shape.writeLandmarks(slot, drawn.landmarks)
+      this.#drawnFaces = drawn
+      frame.drawnFaces = drawn
     }
     this.#morphPass?.setFrame(shape, frame)
   }

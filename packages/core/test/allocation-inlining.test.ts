@@ -138,7 +138,8 @@ describe('allocation with small-function inlining only', () => {
       shape.begin(faces, true)
       if (!shape.usable(0)) return
       scratch.fill(0)
-      addRegionMorph(scratch, nose, true, values, shape.local(0))
+      addRegionMorph(scratch, nose, true, values)
+      shape.local(0)
       shape.add(0, scratch, opacity)
       if (shape.finish(0)) geometry.pack(shape.tracked(0), shape.drawn(0), shape.head(0), projection, 720, 1280)
     }

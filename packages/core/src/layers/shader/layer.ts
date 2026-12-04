@@ -322,6 +322,7 @@ export async function createShaderLayer(layer: LayerDecl, ctx: LayerContext): Pr
     renderer.render(effectScene, camera)
   }
 
+  const drawn = stage === 'post'
   return {
     kind: 'pass',
     stage: STAGES[stage],

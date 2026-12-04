@@ -3,7 +3,7 @@
  * other objects, so the parts of a model behind the head (the back of a hat brim, the far temple of glasses) are not
  * drawn.
  *
- * It is fitted to each tracked face, rebuilt every frame (`writeHeadOccluder`):
+ * It is fitted to each face as drawn (spec §5.5: moved by the stack's morphs), rebuilt every frame (`writeHeadOccluder`):
  * - **Front and sides**: the face mesh (`anchoring/face-mesh.ts`), MediaPipe's canonical triangles over the face
  *   landmarks placed in camera space, from the forehead to the chin and out to the temples and the jaw. It follows
  *   the face's own shape and expression, so it is as wide as the head at the temples (an ellipsoid is narrow there).
@@ -84,11 +84,21 @@ const EYE_B = 263 * 3
  * Writes into `out` (3 floats per vertex, `OCCLUDER_VERTICES` vertices) the positions of the head occluder of face
  * slot `face`, in the objects camera space (cm, mirrored when `mirrored`, like the anchors), and returns true. `head`
  * is the face's `head` anchor matrix as displayed (`AnchorProvider.face(face, 'head', 'rigid')`, column-major).
- * Returns false when the face's landmarks are not usable (`writeFaceMesh`, or a mesh whose eyes are not about a
- * face unit apart); `out` is then partly written. Allocation-free.
+ * `drawn`: the face mesh as drawn when a morph moves it (`FrameContext.drawnMesh`, already as displayed); the tracked
+ * mesh of `faces` otherwise. Returns false when the face's landmarks are not usable (`writeFaceMesh`, or a mesh
+ * whose eyes are not about a face unit apart); `out` is then partly written. Allocation-free.
  */
-export function writeHeadOccluder(faces: Readonly<FaceFrame>, face: number, mirrored: boolean, head: ArrayLike<number>, out: Float32Array): boolean {
-  if (!writeFaceMesh(faces, face, out)) return false
+export function writeHeadOccluder(
+  faces: Readonly<FaceFrame>,
+  face: number,
+  mirrored: boolean,
+  head: ArrayLike<number>,
+  out: Float32Array,
+  drawn?: Readonly<Float32Array>,
+): boolean {
+  if (drawn) {
+    for (let i = 0; i < FACE_MESH_VERTICES * 3; i++) out[i] = drawn[i]!
+  } else if (!writeFaceMesh(faces, face, out)) return false
   // The head frame: columns 0–2 are its axes times the face unit (cm), column 3 its origin.
   const ax = head[0]!, ay = head[1]!, az = head[2]!
   const bx = head[4]!, by = head[5]!, bz = head[6]!
@@ -97,7 +107,7 @@ export function writeHeadOccluder(faces: Readonly<FaceFrame>, face: number, mirr
   const unit2 = ax * ax + ay * ay + az * az
   const unit = Math.sqrt(unit2)
   if (!(unit > 1e-6)) return false
-  if (mirrored) for (let i = 0; i < FACE_MESH_VERTICES; i++) out[i * 3] = -out[i * 3]!
+  if (mirrored && !drawn) for (let i = 0; i < FACE_MESH_VERTICES; i++) out[i * 3] = -out[i * 3]!
   // The outer eye corners are ≈ 1.4 face units apart on the canonical face: far from it, the mesh is not a face.
   const ex = out[EYE_A]! - out[EYE_B]!, ey = out[EYE_A + 1]! - out[EYE_B + 1]!, ez = out[EYE_A + 2]! - out[EYE_B + 2]!
   const eyes = Math.sqrt(ex * ex + ey * ey + ez * ez) / unit
@@ -189,11 +199,11 @@ export class HeadOccluders {
 
   /**
    * Shows `occluder` for face slot `face` of `faces`, whose `head` anchor matrix (as displayed) is `head`: fitted to
-   * the face, or the ellipsoid when its landmarks are not usable.
+   * the face (to `drawn`, its mesh as drawn, when a morph moves it), or the ellipsoid when its landmarks are not usable.
    */
-  place(occluder: HeadOccluder, faces: Readonly<FaceFrame>, face: number, mirrored: boolean, head: Matrix4): void {
+  place(occluder: HeadOccluder, faces: Readonly<FaceFrame>, face: number, mirrored: boolean, head: Matrix4, drawn?: Readonly<Float32Array>): void {
     const position = occluder.mesh.geometry.getAttribute('position') as BufferAttribute
-    const fitted = writeHeadOccluder(faces, face, mirrored, head.elements, position.array as Float32Array)
+    const fitted = writeHeadOccluder(faces, face, mirrored, head.elements, position.array as Float32Array, drawn)
     occluder.mesh.visible = fitted
     occluder.fallback.visible = !fitted
     if (fitted) position.needsUpdate = true

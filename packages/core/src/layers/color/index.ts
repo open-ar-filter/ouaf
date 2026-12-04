@@ -202,7 +202,8 @@ function createColorLayer(decl: LayerDecl, ctx: LayerContext): PassLayer {
       uTint.value.set(u[U.tintR]!, u[U.tintG]!, u[U.tintB]!, u[U.tintA]!)
       uSeed.value = u[U.seed]!
       uLutMix.value = lut ? u[U.lut]! : 0
-      if (face) face.mask.update(frame.faces, count, frame.mirrored, ctx.view.camera.projectionMatrix.elements)
+      // On the face as drawn (spec §5.5): the `color` stage comes after the morphs.
+      if (face) face.mask.update(frame.drawnFaces, count, frame.mirrored, ctx.view.camera.projectionMatrix.elements)
     },
     render(pass) {
       uInput.value = pass.input

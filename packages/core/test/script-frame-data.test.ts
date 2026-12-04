@@ -30,10 +30,10 @@ function anchorsFor(ids: readonly number[]): AnchorProvider {
   }
 }
 
-function source(faces: FaceFrame, ids: readonly number[], data: FaceBindingData): FrameDataSource {
+function source(faces: FaceFrame, ids: readonly number[], data: FaceBindingData, trackedFaces: FaceFrame = faces): FrameDataSource {
   const camera = new Camera()
   camera.projectionMatrix.copy(new Matrix4().makeScale(0.5, 0.5, 1))
-  return { faces, anchors: anchorsFor(ids), bindingData: data, camera, videoToClip: { ax: 2, bx: -1, ay: -2, by: 1 }, aspect: 1 }
+  return { faces, trackedFaces, anchors: anchorsFor(ids), bindingData: data, camera, videoToClip: { ax: 2, bx: -1, ay: -2, by: 1 }, aspect: 1 }
 }
 
 describe('script frame data (spec §12.4, §15.2)', () => {
@@ -139,7 +139,7 @@ describe('script frame data (spec §12.4, §15.2)', () => {
     expect([...second!.landmarks!.subarray(0, 3)].map((x) => +x.toFixed(4))).toEqual([0.25, 0.75, 0.1])
   })
 
-  it('gives the tracked landmarks for face.trackedLandmarks: the drawn ones while no morph is drawn (#50)', () => {
+  it('gives the tracked landmarks for face.trackedLandmarks, the drawn ones for face.landmarks (#50)', () => {
     const faces = createFaceFrame(1)
     faces.count = 1
     faces.landmarks.set([0.25, 0.75, 0.1])
@@ -148,7 +148,17 @@ describe('script frame data (spec §12.4, §15.2)', () => {
     const [face] = builder.build(source(faces, [1], data)).faces
     expect(face!.trackedLandmarks).toBeInstanceOf(Float32Array)
     expect(face!.trackedLandmarks).not.toBe(face!.landmarks)
+    // Without a morph the drawn face is the tracked one.
     expect([...face!.trackedLandmarks!]).toEqual([...face!.landmarks!])
+    // With one, each from its own face.
+    const drawn = createFaceFrame(1)
+    drawn.count = 1
+    drawn.landmarks.set([0.3, 0.7, 0.05])
+    const [moved] = builder.build(source(drawn, [1], data, faces)).faces
+    // Display space with this view: the same x and y, z scaled like x.
+    const first = (a: Float32Array) => [...a.subarray(0, 3)].map((v) => Math.round(v * 1000) / 1000)
+    expect(first(moved!.landmarks!)).toEqual([0.3, 0.7, 0.05])
+    expect(first(moved!.trackedLandmarks!)).toEqual([0.25, 0.75, 0.1])
     const only = new FrameDataBuilder(['face.landmarks'], []).build(source(faces, [1], data)).faces[0]!
     expect(only.trackedLandmarks).toBeUndefined()
   })

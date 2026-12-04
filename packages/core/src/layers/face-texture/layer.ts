@@ -235,7 +235,8 @@ export function createFaceTexture(decl: LayerDecl, ctx: LayerContext): FaceTextu
       return active
     },
     update(frame) {
-      const anchors = frame.anchors
+      // The `face` stage paints on the tracked face (spec §5.5); the morphs then carry the paint.
+      const anchors = frame.trackedAnchors
       const tracked = Math.min(frame.faces.count, ids.length)
       let selected = 0
       if (tracked > 0) {

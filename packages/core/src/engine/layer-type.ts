@@ -40,10 +40,33 @@ export interface FrameContext {
   readonly now: number
   /** Milliseconds since the previous rendered frame (0 on the first one). */
   readonly dt: number
-  /** Latest tracking result shared by the stack (spec §7); `count = 0` when no face, or no face tracking. */
+  /**
+   * Latest tracking result shared by the stack (spec §7), the **tracked** faces (spec §5.5): what describes the person
+   * (pose, size, blendshapes, ids). `count = 0` when no face, or no face tracking.
+   */
   readonly faces: FaceFrame
-  /** Anchor frames of the tracked faces, in the objects camera space (spec §5). */
+  /**
+   * Anchor frames of the faces **as drawn** (spec §5.5: moved by the stack's morphs), in the objects camera space
+   * (spec §5): what objects, `warp` centres and the masks of later stages are placed with. The same as
+   * `trackedAnchors` while no face is morphed.
+   */
   readonly anchors: AnchorProvider
+  /**
+   * Anchor frames of the tracked faces (spec §5.5): what the `face` stage reads, which paints on the camera image
+   * before the morphs carry it.
+   */
+  readonly trackedAnchors: AnchorProvider
+  /**
+   * The faces as drawn (spec §5.5): `faces` with the landmarks moved by the stack's morphs; the pose matrices and
+   * blendshapes are those of `faces`. `faces` itself when no face is morphed. Valid during the frame.
+   */
+  readonly drawnFaces: FaceFrame
+  /**
+   * The face mesh of face slot `face` as drawn: its 468 vertices in the objects camera space (cm, as displayed, like
+   * the anchors), when a morph moves it this frame; `undefined` otherwise (the drawn mesh is then the tracked one,
+   * `writeFaceMesh`). Valid during the frame.
+   */
+  drawnMesh(face: number): Readonly<Float32Array> | undefined
   /** Internal render resolution in pixels. */
   readonly width: number
   readonly height: number
@@ -204,11 +227,15 @@ export interface MorphFace {
 }
 
 /**
- * A layer that moves the face (#50): it adds a displacement of the vertices of the tracked face mesh, and the engine
- * redraws the image on the moved mesh. The tracked face itself never changes.
+ * A layer that moves the face (spec §6.3 `morph`, §14 face morphs): it adds a displacement of the vertices of the
+ * tracked face mesh, and the engine redraws the image on the moved mesh, at the start of the `warp` stage. The tracked
+ * face itself never changes; what is placed on the image from the `warp` stage on follows the face as drawn (spec
+ * §5.5, `FrameContext.anchors`).
  *
- * Experimental: the hook is being built (#50). In this version the displacement moves the image only; anchors,
- * occlusion and masks still follow the tracked face.
+ * The engine calls `update` on the morph layers of the stack before the other layers, then `displace` per face, so
+ * the other layers' `update` already sees the drawn face.
+ *
+ * Experimental for plugins until the hook is published (#50, PR 4).
  */
 export interface MorphLayer extends LayerInstanceBase {
   readonly kind: 'morph'

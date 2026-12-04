@@ -85,6 +85,24 @@ test('a stack renders the same pixels on every run', async () => {
   }
 })
 
+test('a face morph renders the same pixels on every run, frontal and three-quarter (#50)', async () => {
+  test.setTimeout(240_000)
+  // Snout and rounder head (`morph`), and a sticker on the drawn nose tip.
+  const args = ['filters/fixtures/morph-snout-nose', '--references', 'test-media/faces/all.json', '--ref', 'talk', '--ref', 'three-quarter']
+  const first = await preview(...args, '-o', join(dir, 'morph-a'))
+  const second = await preview(...args, '-o', join(dir, 'morph-b'))
+  expect(first.code).toBe(0)
+  expect(first.json.references.map((r) => [r.id, r.faces])).toEqual([['talk', 1], ['three-quarter', 1]])
+  for (const [i, shot] of first.json.references.entries()) {
+    expect(shot.ok).toBe(true)
+    expect(shot.errors).toEqual([])
+    expect(shot.warnings).toEqual([])
+    // A snout pushed towards the camera changes little from the front (`talk`: about 0.5 % of the pixels).
+    expect(shot.changed).toBeGreaterThan(0.002)
+    expect(second.json.references[i]!.pixelsSha256).toBe(shot.pixelsSha256)
+  }
+})
+
 test('an image input, and a filter that fails in the engine', async () => {
   test.setTimeout(120_000)
   const image = join(dir, 'grey.png')

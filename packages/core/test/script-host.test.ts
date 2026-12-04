@@ -57,6 +57,7 @@ function hostSetup(code: string, options: Partial<ScriptHostOptions> = {}) {
   const faces = createFaceFrame(1)
   const source: FrameDataSource = {
     faces,
+    trackedFaces: faces,
     anchors: { face: () => false, screen: () => {}, id: () => 0 },
     bindingData: new FaceBindingData(faces),
     camera: new PerspectiveCamera(),

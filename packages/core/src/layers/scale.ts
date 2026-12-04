@@ -13,6 +13,14 @@ export interface ScaleBinding {
 
 /** Compiles the `scale` value of a layer (`1` when absent); `path` locates it in error messages. */
 export function compileScale(value: unknown, path: string, ctx: LayerContext): ScaleBinding {
+  return compileFactors(value, path, 'scale', 1, ctx)
+}
+
+/**
+ * Compiles a bindable property that is a number or `[x, y, z]` (`scale`, a `morph`'s `radius`): `write` gives three
+ * factors, a number giving the same three, and false when one is ≤ 0. `name` is the property a script may set.
+ */
+export function compileFactors(value: unknown, path: string, name: string, fallback: number, ctx: LayerContext): ScaleBinding {
   const env = ctx.bindings
   // Number bindings (`{ bind }` without `map`, number params) go through `write`, which never allocates. Not in a
   // scripted filter: a script may set a vector on a property declared as a number, so the value is read whole.
@@ -22,7 +30,7 @@ export function compileScale(value: unknown, path: string, ctx: LayerContext): S
       (typeof value === 'object' && value !== null && !Array.isArray(value) &&
         (('bind' in value && !('map' in value)) || ('param' in value && env.params.type(String((value as { param: unknown }).param)) === 'number'))))
   if (isNumber) {
-    const n = compileNumberBinding(value, { fallback: 1, path, name: 'scale' }, env)
+    const n = compileNumberBinding(value, { fallback, path, name }, env)
     return {
       write(face, out, index) {
         n.write(face, out, index)
@@ -33,7 +41,7 @@ export function compileScale(value: unknown, path: string, ctx: LayerContext): S
       },
     }
   }
-  const b = compileBinding(value, { type: ['number', 'vec3'], fallback: 1, path, name: 'scale' }, env)
+  const b = compileBinding(value, { type: ['number', 'vec3'], fallback, path, name }, env)
   return {
     write(face, out, index) {
       const v = b.evaluate(face)

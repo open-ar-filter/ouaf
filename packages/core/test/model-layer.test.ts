@@ -214,7 +214,7 @@ const trackedFaces = (() => {
 
 function frameAt(time: number, anchors: AnchorProvider & { count: number }, faces: FaceFrame = trackedFaces): FrameContext {
   faces.count = anchors.count
-  return { time, now: time * 1000, dt: 33, faces, anchors, width: 720, height: 1280, mirrored: false }
+  return { time, now: time * 1000, dt: 33, faces, anchors, trackedAnchors: anchors, drawnFaces: faces, drawnMesh: () => undefined, width: 720, height: 1280, mirrored: false }
 }
 
 const make = (decl: Record<string, unknown>, ctx: LayerContext, random?: () => number) =>

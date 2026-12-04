@@ -203,7 +203,8 @@ function context(assets: Record<string, StickerAsset>, maxFaces = 2): LayerConte
 }
 
 function frameAt(time: number, anchors: AnchorProvider & { count: number }): FrameContext {
-  return { time, now: time * 1000, dt: 33, faces: { count: anchors.count } as FaceFrame, anchors, width: 720, height: 1280, mirrored: false }
+  const faces = { count: anchors.count } as FaceFrame
+  return { time, now: time * 1000, dt: 33, faces, anchors, trackedAnchors: anchors, drawnFaces: faces, drawnMesh: () => undefined, width: 720, height: 1280, mirrored: false }
 }
 
 const meshes = (layer: ObjectLayer) => layer.object.children as Array<import('three').Mesh<import('three').BufferGeometry, StickerMaterial>>
