@@ -6,7 +6,7 @@ author needs, from a text above the head to a scripted mini-game; the details li
 [JSON Schema](docs/spec/ouaf-v1.schema.json). If this guide and the spec disagree, the spec wins; if the spec and the
 schema disagree on structure, the schema wins.
 
-The format is a draft (`1.0.0-draft.4`: its open items may change defaults and limits, not the structure of a
+The format is a draft (`1.0.0-draft.5`: its open items may change defaults and limits, not the structure of a
 manifest) and the tools are not published yet: today you write filters in a clone of this repository. Every complete
 example below is checked by the unit tests (`packages/cli/test/authoring-guide.test.ts`).
 Section 14 lists what is specified but not available yet; this guide only promises what works today.
@@ -129,6 +129,9 @@ engine. "Left/right" in anchor names are the person's side (their left eye is on
   sets how many faces are tracked (`maxFaces`, default 1 in the reference engine): a filter cannot ask for more. For
   a filter meant for several people, say so in its `description`, and test it with two faces (the `two-faces`
   reference of `ouaf preview`, or `maxFaces=2` on the engine page).
+- Under a `morph` (section 5), anchors follow the face **as drawn**: a sticker on `noseTip` sits on the tip of a
+  pushed-out snout. They are only moved, not turned or scaled; `head` never moves. Pose, size, blendshapes and
+  events stay those of the person's real face (§5.5).
 - `offset` `[x, y, z]` is in anchor units (screen heights with `screen`); `rotation` `[x, y, z]` in degrees, applied
   z, then y, then x, around the layer's own point (anchor + offset); `scale` a number or `[x, y, z]`. Layers have no
   parent: an object made of several layers (a hat from a cone and rings) needs each part's offset computed, for
@@ -141,7 +144,8 @@ Layers are drawn in fixed stages, whatever their order in the list (§7):
 `sticker`, `model`, `canvas`) are depth-sorted, except objects of the same face on the same anchor: those are drawn
 by their `offset` z (higher in front, whatever the head's rotation), then list order. A text over a bubble on the
 same anchor only needs a small z gap (`[0.2, 1, 0.01]` over `[0, 1, 0]`). Face textures are painted on the face
-before the warps, which deform everything drawn before them; color layers and post shaders are chained.
+before the morphs and the warps; the morphs of the whole stack are summed and drawn first in the `warp` stage, then
+the warps deform everything drawn before them; color layers and post shaders are chained.
 
 **Every layer**: `type` (required), `id` (unique; needed to drive it from a script), `visible` (bindable),
 `opacity` 0–1 (bindable). Hiding a layer does not pause its animations (§6.1).
@@ -239,6 +243,45 @@ its script.
     { "type": "faceTexture", "src": { "canvas": "paint" }, "blend": "multiply" }
   ],
   "script": { "entry": "script.js", "draw": ["paint"] }
+}
+```
+
+### `morph`
+
+Changes the **shape** of the face in 3D (a longer nose, a snout, a rounder head, bigger eyes): the face mesh moves
+and the image is redrawn on it, so the change holds when the head turns, and objects on the face follow it. A
+region is placed on each `anchor` (one face anchor or a list of up to 8, default `head`; not `screen`):
+
+| Property | Default | |
+|---|---|---|
+| `center` | `[0, 0, 0]` | centre of the region relative to the anchor, face units, anchor frame (-2 to 2), bindable |
+| `radius` | `1` | size of the region in face units (above 0, up to 3), or `[x, y, z]` for an ellipsoid, bindable; the move fades smoothly to none at the edge |
+| `offset` | `[0, 0, 0]` | move at the centre, face units, anchor frame (+z towards the camera; -1 to 1 each), bindable |
+| `scale` | `1` | scales the face around the centre (0.5 to 2), a number or `[x, y, z]`, bindable; an enlarged eye still blinks |
+| `faces` | `all` | as on other layers |
+
+`opacity` fades the move (0: the real face, 1: the full morph): bind it to a param with a `transition` to animate a
+transformation. The moves of every morph of the stack add up; the engine limits each face to 1 face unit of move.
+The region's weights are taken on an average face, so it does not slide when the mouth opens. Needs
+`requires.face`. Keep a sideways move (`offset` x, y) under about 0.65 × `radius`, or the image folds over itself
+(`ouaf validate` warns, `morph-fold`); what surrounds the face (hair, neck, background) stretches to meet a moved
+outline, and stretched parts blur (there is no relighting: paint shading in a `faceTexture` if needed). Not drawn
+by the engine yet (section 14).
+
+```json ouaf=layer
+{ "type": "morph", "anchor": "noseTip", "center": [0, -0.3, 0], "radius": 1.1, "offset": [0, -0.05, 0.55], "scale": [1.3, 1, 1] }
+```
+
+A snout, a rounder head and bigger eyes, faded in by a parameter:
+
+```json ouaf=part
+{
+  "params": { "dog": { "type": "number", "default": 1, "min": 0, "max": 1, "step": 0.05, "transition": 600, "label": "Dog" } },
+  "layers": [
+    { "type": "morph", "anchor": "noseTip", "center": [0, -0.3, 0], "radius": 1.1, "offset": [0, -0.05, 0.55], "scale": [1.3, 1, 1], "opacity": { "param": "dog" } },
+    { "type": "morph", "anchor": "forehead", "radius": 1.8, "scale": [1.12, 1.1, 1.05], "opacity": { "param": "dog" } },
+    { "type": "morph", "anchor": ["leftEye", "rightEye"], "radius": 0.45, "scale": 1.3, "opacity": { "param": "dog" } }
+  ]
 }
 ```
 
@@ -508,9 +551,12 @@ default `inOutQuad`.
 | `face.blendshapes` (default) | `blendshapes: { jawOpen: 0.3, … }`; absent when the engine dropped them |
 | `face.anchors` | `anchors: { noseTip: [x, y], … }`, 0–1 over the displayed image, origin top left, **y down** |
 | `face.landmarks` | `landmarks`: `Float32Array` of 478 × (x, y, z), same space |
+| `face.trackedLandmarks` | `trackedLandmarks`: the same for the real face, before any `morph` |
 | `pairs` | (on `frame`) `pairs`: `{ a, b, distance, contact }` per pair of faces: `distance` between the head centres in face units, `contact` as `pairContact` |
 
-Declare only what the script reads: `script: { uses: [] }` when it reads nothing but ids; `face.*` uses need
+`anchors` and `landmarks` are the face as drawn, moved by morphs; `pose`, `size`, `blendshapes` and
+`trackedLandmarks` describe the real face. Declare only what the script reads: `script: { uses: [] }` when it reads
+nothing but ids; `face.*` uses need
 `requires.face`. Without `uses`, the script gets pose and blendshapes. Positions are normalized over the width and
 the height: multiply x differences by `frame.aspect` to measure on-screen distances or keep circles round.
 
@@ -609,6 +655,8 @@ clip next to the demos and the baselines (no filter, tracking alone), and copies
 
 Specified, or reserved, but not working in the reference engine today. Do not rely on them:
 
+- `morph` layers (section 5): specified and checked by `ouaf validate`, but the engine does not draw them yet and
+  refuses a filter that has one (`unknown-layer-type`). Until then, `face.trackedLandmarks` equals `face.landmarks`.
 - A host file as a video or spritesheet sticker (only images), or as a shader texture: `textures` take assets only.
 - Starting a sticker with `autoplay: false` from a script; `f.sound()` and audio assets; `lottie` and `data` assets
   (reserved: import JSON in `filter.ts`, section 6).
@@ -816,6 +864,8 @@ then `→` a hint. Fix errors first; warnings do not block (unless `--strict`). 
 | `unknown-property` | a typo, or a property of another layer type | use the suggested name; check the layer's properties in section 5 |
 | `enum`, `type`, `format`, `range` | wrong value, type, pattern (ids, colors, semver) or bound | follow the hint: it lists the accepted values |
 | `unknown-anchor` | e.g. `"nose"` | `noseTip`; the hint lists every anchor |
+| `not-face-anchor` | `"screen"` on a `morph` or in a shader's `anchors` | a face anchor |
+| `morph-no-effect`, `morph-fold` | a `morph` with no `offset` and no `scale` (warning); a sideways `offset` over about 0.65 × `radius`: the image folds (warning) | give it an `offset` or a `scale`; enlarge `radius` or move less |
 | `requires-face` | a face anchor, `face.*` binding, face event, `face.*` use or shader face input (`ouaf_faceMask`…) without `requires.face` | add `"requires": { "face": true }` |
 | `unused-requirement` | `requires.face` (or `blendshapes`) while nothing uses it | remove it: tracking costs performance |
 | `unknown-asset`, `missing-file` | name not declared in `assets`; file not in the folder (paths are case-sensitive) | declare it / fix the path or the file name |

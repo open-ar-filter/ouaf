@@ -1,8 +1,8 @@
 # Face morphs: moving the face mesh and redrawing the image on it (#50)
 
-Status: **pipeline in the engine, behind playground-only layer types** (2026-12-04, PR 1 of #50). Not in the format
-yet. Measured on a desktop in software rendering only; the **Redmi Note 11S measurements and the maintainer's visual
-review are still to do**, and they gate the format PR.
+Status: **pipeline in the engine, behind playground-only layer types** (2026-12-04, PR 1 of #50, #256). **In the
+format** since `1.0.0-draft.5` (PR 2: spec §5.5 and §6.3), not drawn by the `morph` layer type yet (PR 3). The
+maintainer's visual review passed, and the Redmi Note 11S measurements passed the gate (below).
 
 ## Question
 
@@ -95,9 +95,27 @@ These numbers order the cases; they say nothing about a phone's GPU.
 
 In software, the morph pass costs about what a `faceTexture` pass does (one full-screen copy plus a face mesh).
 
-**Not measured**: a desktop GPU, and the Redmi Note 11S (`/bench.html` on the cases above against `face-paint` and
-`tracking only`; then 60 s on the camera with `morph-snout-fur`: `renderScale`, `missedFrames`, tracking rate). The
-gate stays: render scale ≥ 0.85 with tracking ≥ 14 Hz.
+**Redmi Note 11S** (Chrome 158, on mains, 88–90 % battery, 29–31 °C; 2026-12-04, `main` at `375dfb3`),
+`/bench.html`, 150 frames after 40 of warm-up, two series in opposite orders. Each frame waits for the tracker, so
+tracking dominates and the noise between series is about ±8 ms:
+
+| Case | Clip | Mean / p95 ms, series 1 | Series 2 |
+|---|---|---|---|
+| no filter | pesquet-talk | 34.0 / 40.4 | |
+| tracking only | pesquet-talk | 131.4 / 158.2 | 140.4 / 163.5 |
+| face-paint | pesquet-closeup | 136.3 / 157.7 | 132.2 / 158.6 |
+| morph: snout | pesquet-closeup | 127.2 / 149.8 | 139.9 / 166.7 |
+| morph: snout + fur | pesquet-closeup | 142.1 / 158.0 | 148.1 / 162.7 |
+
+The snout alone does not stand out from tracking only; snout + fur is the slowest case of both series, 6 and 16 ms
+above face-paint.
+
+**Live** on the Redmi's front camera, `morph-snout-fur`, 60 s: once the tracker's backend is measured (the first
+~15 s, during which the resolution governor went down to ×0.7 once), render scale **×1.0** (720 × 1280), **0 %**
+missed frames, tracking **19–20 Hz**, 30 frames per second, 3.3 ms of main-thread time per frame (p50). The gate
+(render scale ≥ 0.85 with tracking ≥ 14 Hz) is passed.
+
+**Not measured**: a desktop GPU.
 
 ## Findings that change the plan
 
@@ -107,21 +125,26 @@ gate stays: render scale ≥ 0.85 with tracking ≥ 14 Hz.
    amount, and it changes with the pose. `playground:caricature` runs and can be looked at; the plugin needs at least
    a deviation filtered over time, which the contract of amendment A3 allows. To judge on real faces before PR 4.
 2. **`scale` on the live face costs nothing more** (the `local` vertices are 468 × 9 multiply-adds, once per face).
-   `playground:morph` has both (`scaleOn`); the choice of amendment A4 is now a visual one, on a clip with a blink
-   and an open mouth.
+   `playground:morph` has both (`scaleOn`). **Decided** (maintainer, 2026-12-04): the format scales the live face,
+   around the anchor's live position, so enlarged eyes still close; there is no `scaleOn` property.
 3. **The skirt deforms what is near the face**: with the rounder head of `morph-snout`, a logo next to the head is
    stretched (`pesquet-talk`). Expected of a moved outline, as with a 2D warp, but it is the visible price of
    question 4 of the proposal.
 
-## Still open, before the format PR
+## Decided before the format PR (2026-12-04)
 
-- The maintainer's visual gate (amendment A8): does the snout read as one, front, three-quarter and profile?
+- The maintainer's visual gate (amendment A8) passed on the playground:
   `/engine.html?source=pesquet-closeup&filter=/filters/fixtures/morph-snout/` (add `&mesh` for the wireframe), and
   `pesquet-talk`, `pesquet-turn`. The clips of `test-media/faces/` add what these lack (open them with the source
   picker's video file entry): `selfie-bali.mp4` has a blink at 1.5 s and a three-quarter view, `selfie-lowres.mp4` a
-  frontal face with the mouth open, at 352 × 640. `webcam-ladakhi.mp4` (a small face) and `backlit.mp4` (a
-  silhouette) track but show little of a morph. A sharp frontal clip is still missing from the set.
+  frontal face with the mouth open, at 352 × 640. A sharp frontal clip is still missing from the set.
 - The Redmi measurements above.
+- `scale` reads the live face (amendment A4, finding 2).
+- Scripts get the tracked landmarks as `face.trackedLandmarks` (amendment A9), next to `face.landmarks`, the drawn
+  face.
+
+## Still open
+
 - `ouaf preview` of a morph fixture on `faces/three-quarter.jpg`, a two-export determinism test, and reference
   screenshots: they come with the `morph` layer of the format (PR 3), since the fixtures use a playground plugin.
   The proposal also named `faces/profile.jpg`: the tracker finds no face on it (`faces: 0` in

@@ -1,6 +1,6 @@
 # Ouaf v1 — Open Universal AR Filter format
 
-**Status**: draft `1.0.0-draft.4` (2026-12-03). The reference engine (`packages/core`) implements this document but
+**Status**: draft `1.0.0-draft.5` (2026-12-04). The reference engine (`packages/core`) implements this document but
 for the parts listed in [`AUTHORING.md` section 14](../../AUTHORING.md#14-not-available-yet). The format stays a
 draft until the items of [Appendix C](#appendix-c--open-items) are settled
 ([#244](https://github.com/open-ar-filter/ouaf/issues/244)); they need measurements on more faces and devices, and
@@ -170,6 +170,32 @@ implementation are listed in Appendix D (informative).
 - The engine sets the maximum number of faces (`maxFaces`). A layer selects the faces it applies to with `faces`:
   `"all"` (default, one instance per face), `"first"`, `"largest"`, or a maximum count.
 
+### 5.5 Tracked face and drawn face
+
+`morph` layers (6.3) change the shape of a face in the image. Each face then exists twice:
+
+- the **tracked face**: what face tracking found, smoothed. It describes the person and is never changed by a filter;
+- the **drawn face**: the tracked face moved by the sum of the morphs of the whole stack (7). Without a morph, it is
+  the tracked face.
+
+**Rule**: what describes the person reads the tracked face; what is placed on the image from the `warp` stage on
+reads the drawn face.
+
+| Reads the tracked face | Reads the drawn face |
+|---|---|
+| Face ids (5.4), the pose and size (`face.pose.*`, `face.size`), blendshapes and every data path of section 8 | The centres of `warp` layers (6.3) |
+| Expression events and pair contacts (13) | Anchors of objects (`text`, `sticker`, `model`, `canvas`), rigid and expression |
+| The `face` stage: `faceTexture`, `stage: "face"` shaders and their inputs (11.1) | The head occluder (`occlusion: "head"`) |
+| `ouaf_faceSize` (11.1) | `region: "face"` of `color` layers, and the face inputs of `post` shaders (11.1) |
+| Script `pose`, `size`, `blendshapes`, `trackedLandmarks` (12.4) | Script `anchors` and `landmarks` (12.4) |
+
+**Anchors under a morph.** An anchor is moved by the mean move of its landmarks (Appendix D), in the `head` frame.
+It is only **translated**: its orientation and unit stay those of the head, so a sticker on a pushed nose keeps
+facing forward. The **`head` anchor is never moved**: it is the pose, not a point of the face.
+
+Every filter of a stack places its objects on the same drawn face, whatever filter declared the morphs: a filter
+does not read another's state (7), it sees the drawn face as it sees another filter's warp in the image.
+
 ## 6. Layers
 
 ### 6.1 Common properties
@@ -207,6 +233,7 @@ where they are when the layer is shown again. When they start is given by each t
 | `sticker` | Image, spritesheet or video | `src` (asset, `{ pick }` or `{ param }`), `size`, `blend`, `loop`, `autoplay`, `rate` |
 | `model` | 3D object | `src` (glTF, `{ pick }`, `{ shape }` or `{ param }`), `scale`, `fit`, `animation`, `loop`, `occlusion` |
 | `faceTexture` | Image painted on the face (makeup, face paint) | `src` (asset, `{ pick }`, `{ canvas }` or `{ param }`), `blend`, `faces`, `loop`, `autoplay`, `rate` |
+| `morph` | Change of the face's shape in 3D (a snout, a rounder head) | `anchor` (one or more), `center`, `radius`, `offset`, `scale`, `faces` |
 | `warp` | Deformation | `kind` (`bulge`, `pinch`, `swirl`, `stretch`), `anchor` (one or more), `radius`, `strength`, `direction`, `faces` |
 | `color` | Color grading | `lut` (asset or `{ param }`), `intensity`, `brightness`, `contrast`, `saturation`, `temperature`, `tint`, `vignette`, `grain`, `region` |
 | `shader` | GLSL effect | `src`, `stage` (`background`, `face`, `post`), `uniforms`, `textures` |
@@ -234,7 +261,7 @@ Normative behavior:
   appears (a new face id).
 - `model.occlusion: "head"`: the part of the object hidden by the head is not drawn (hat, glasses temples).
   *Informative*: the reference implementation hides it with an invisible surface per face that only writes depth,
-  drawn before the objects: the face landmark mesh (forehead, eyes, cheeks, temples, jaw, as tracked, expressions
+  drawn before the objects: the face landmark mesh (forehead, eyes, cheeks, temples, jaw, as drawn (5.5), expressions
   included), moved back by 0.2 face units (≈ 1.3 cm) along the camera rays, and closed behind by the back of an
   average adult head on the `head` anchor. So the face's outline in the image is exact, while what lies on the face or
   just under its surface stays drawn: stickers, the front of glasses, temples that touch the side of the head. Ears,
@@ -247,25 +274,57 @@ Normative behavior:
   `ring` of outer diameter 1, in the xy plane (facing the camera when `orient` and `rotation` leave them so).
   `thickness` applies to `torus` and `ring` only: the width of their band (outer minus inner radius). Other
   proportions (a disc, a rod) are made with `scale`.
-- `faceTexture` paints its image on the face and follows its expressions. The image is laid out on the **UV
-  template** ([`face-uv-template.svg`](./face-uv-template.svg), PNG alongside): the texture coordinates of the 468
-  face landmarks in MediaPipe's canonical face mesh, u from 0 at the left of the image to 1 at the right, v from 0 at
-  the top to 1 at the bottom. The template shows the face from the front, the person's right on the left; the image
-  may have any size, and is stretched to the template's square. For each selected face (`faces`), the engine draws the
-  triangles of that mesh on the tracked landmarks, the image stretched over them, the parts turned away from the
-  camera left out. The eyes and the inside of the mouth are **holes**: the triangles of the canonical mesh whose three
-  vertices lie on the contour of one eye or of the inner lips are not drawn, so an open eye or mouth shows the image
-  below, whatever the texture holds there. Transparent pixels leave the face as it is; `blend` is that of `sticker`,
-  and `opacity` multiplies the image's alpha. It is drawn in the `face` stage (section 7): the warp deforms it, objects
-  are drawn over it. Animated assets play as on a `sticker`. `{ pick }`: see 10.1. `src: { "canvas": "<id>" }` paints
-  the image the script draws in the `canvas` layer of that id (12.6). *Informative*: the reference data
-  (texture coordinates, triangles, hole contours) is in `packages/core/src/anchoring/face-uv.ts` and `face-mesh.ts`,
-  from MediaPipe's `canonical_face_model.obj` (Apache-2.0).
+- `faceTexture` paints its image on the face and follows its expressions. The image is laid out on the **UV template**
+  ([`face-uv-template.svg`](./face-uv-template.svg), PNG alongside): the texture coordinates of the 468 face landmarks
+  in MediaPipe's canonical face mesh, u from 0 at the left of the image to 1 at the right, v from 0 at the top to 1 at
+  the bottom. The template shows the face from the front, the person's right on the left; the image may have any size,
+  and is stretched to the template's square. For each selected face (`faces`), the engine draws the triangles of that
+  mesh on the tracked landmarks, the image stretched over them, the parts turned away from the camera left out. The
+  eyes and the inside of the mouth are **holes**: the triangles of the canonical mesh whose three vertices lie on the
+  contour of one eye or of the inner lips are not drawn, so an open eye or mouth shows the image below, whatever the
+  texture holds there. Transparent pixels leave the face as it is; `blend` is that of `sticker`, and `opacity`
+  multiplies the image's alpha. It is drawn in the `face` stage (section 7), on the tracked face (5.5): morphs carry
+  it with the face, the warp deforms it, objects are drawn over it. Animated assets play as on a `sticker`. `{ pick
+  }`: see 10.1. `src: { "canvas": "<id>" }` paints the image the script draws in the `canvas` layer of that id (12.6).
+  *Informative*: the reference data (texture coordinates, triangles, hole contours) is in
+  `packages/core/src/anchoring/face-uv.ts` and `face-mesh.ts`, from MediaPipe's `canonical_face_model.obj`
+  (Apache-2.0).
+- `morph` changes the shape of each selected face: it moves the vertices of the face mesh in 3D, in the head frame,
+  and the image is redrawn on the moved mesh, so the change holds when the head turns. A region is placed on each
+  anchor of the list (default `head`, face anchors only; up to 8): its centre is the anchor plus `center` (face units,
+  anchor frame, *bindable*), its size `radius` (face units, a number or `[x, y, z]` for an ellipsoid, *bindable*).
+  Positions are taken on the **neutral face** (informative: MediaPipe's canonical face mesh, as for the UV template):
+  for a vertex at neutral position *C* and an anchor at neutral position *A*, *q* = (*C* − *A* − `center`) / `radius`,
+  component by component, and its weight is *w* = (1 − |*q*|²)² inside the region, 0 outside, the falloff of `warp`,
+  so the edge is smooth. Weights do not change with expressions: the region does not slide when the mouth opens. The
+  vertex moves by `opacity` · *w* · (`offset` + (`scale` − 1) ⊙ (*L* − *A*′ − `center`)), where *L* is the vertex's
+  **live** position in the head frame and *A*′ the anchor's (the mean of its landmarks, Appendix D; for `head`, *A*):
+  the person's own shape and expression are scaled, so an enlarged eye still closes and an enlarged mouth opens
+  wider. `offset` (−1 to 1 per component, *bindable*) is the move at the centre, in the anchor frame (5.1: as seen
+  on screen, +z towards the camera); `scale` (0.5 to 2, a number or `[x, y, z]`, *bindable*) scales the face around
+  the centre. `opacity` fades the whole move: 0 is the person's face, 1 the full morph; it is what animates a
+  transformation. `visible: false` removes it. Rules:
+  - The moves of every `morph` of the stack (7) add up. The engine then scales the sum of each face so that no vertex
+    moves by more than **1 face unit** (*provisional*, Appendix C): one factor per face, so the shape keeps its
+    proportions. A non-finite value moves nothing.
+  - The image is redrawn on the moved faces once, at the start of the `warp` stage, before the stack's `warp` layers,
+    whatever the layer order. The mesh is closed over the eyes and the mouth, so what is inside them (irises, teeth)
+    moves with it, and drawn with its depth, so a part pushed towards the camera hides what is behind it in profile.
+    What surrounds the face (hair, ears, neck, background) is stretched or compressed so that it meets the moved
+    outline without a seam or a hole; nothing of the original face shows where the face shrinks. There is no
+    relighting: a pushed nose keeps the shading of the nose, and stretched parts of the image blur.
+  - What reads the drawn face and what reads the tracked one is 5.5.
+  - A fixed in-plane `offset` larger than about 0.65 × `radius` folds the image over itself (doubled features); a
+    validator warns. `scale` alone, within its bounds, never folds.
+  - It needs `requires.face`. A morph is part of the filter's look: an engine never drops it alone (16.2).
+  *Informative*: the reference implementation draws a skirt around the outline of each tracked face as seen on screen
+  (its convex hull), whose outer edge does not move, and fills the hull before drawing the mesh. Its width is
+  `max(0.5, 1.5 × the largest move of an outline vertex)` face units (*provisional*, Appendix C).
 - `warp` deforms the image **and** whatever was painted on the face before it (section 7). Each anchor of each
-  selected face is the center of a disc of `radius` face units (screen heights with `anchor: "screen"`), so the
-  deformation keeps its size relative to the face at any distance; discs stay round on screen. The effect is
-  strongest at the center and fades smoothly to none at the radius. `strength` goes from -1 to 1, a negative value
-  inverting the effect, 0 none: `bulge` magnifies the disc (negative: shrinks it), `pinch` is the opposite of
+  selected face (on the drawn face, 5.5) is the center of a disc of `radius` face units (screen heights with `anchor:
+  "screen"`), so the deformation keeps its size relative to the face at any distance; discs stay round on screen. The
+  effect is strongest at the center and fades smoothly to none at the radius. `strength` goes from -1 to 1, a negative
+  value inverting the effect, 0 none: `bulge` magnifies the disc (negative: shrinks it), `pinch` is the opposite of
   `bulge` (the same deformation with the opposite strength, kept as its own kind so that a filter reads as what it
   does), `swirl` turns it counter-clockwise as seen on screen (negative: clockwise), `stretch` drags it along
   `direction` (negative: against it). `direction` is in the anchor frame (5.1: as seen on screen, turning with the
@@ -299,13 +358,14 @@ background → video → face → warp → objects → color → overlay
 | `background` | Background, shaders with `stage: "background"` |
 | `video` | Input image |
 | `face` | Face textures, shaders with `stage: "face"` |
-| `warp` | Deformations (applied to everything before) |
+| `warp` | The morphs of the whole stack, summed and drawn once, then the deformations (applied to everything before) |
 | `objects` | `text`, `sticker`, `model`, `canvas`, depth-sorted (below) |
 | `color` | `color` layers and shaders with `stage: "post"`, chained |
 | `overlay` | Layers with `overlay: true` |
 
 A host MAY stack several filters. Within a stage, order is the **stack** order, then the **layer** order.
 
+- Morphs are **summed**: the moves of every filter's `morph` layers add up and the faces are redrawn once (6.3).
 - Deformations, color grading and voice effects are **chained** in that order.
 - Objects are **merged** and depth-sorted (below).
 - The background is **exclusive**: the last filter in the stack wins, and the engine SHOULD emit a warning
@@ -539,6 +599,9 @@ vec4 effect(vec2 uv) {
 - **Anchors are declared**, since GLSL has no strings: `"anchors": ["noseTip", "leftEye"]` in the layer gives
   `ouaf_anchor_noseTip` and `ouaf_anchor_leftEye`. Only declared anchors are computed and uploaded. Face anchors only
   (5.3).
+- **Tracked or drawn face** (5.5): the face inputs of `background` and `face` shaders read the tracked face, those of
+  `post` shaders the drawn face, moved by morphs. `ouaf_faceSize` is always the tracked face's: it is a size, like
+  `face.size`.
 - **Face inputs need `requires.face`**: declaring anchors, using `stage: "face"`, or using `ouaf_faceMask`,
   `ouaf_faceCount` or `ouaf_faceSize` in the source (comments do not count). Without it, no face is tracked and they
   read as when no face is visible. A validator that can read the shader file (a package or a folder) reports a face
@@ -673,9 +736,13 @@ frames it skipped, 12.7), `frame.aspect` (the displayed width / height, e.g. 0.5
 | `face.blendshapes` (default) | `blendshapes: { jawOpen: 0.3, … }` from 0 to 1; absent while the engine has dropped them (16.2). |
 | `face.anchors` | `anchors: { noseTip: [x, y], … }`: every face anchor of 5.3. |
 | `face.landmarks` | `landmarks`: `Float32Array` of 478 × 3 values `x, y, z`. |
+| `face.trackedLandmarks` | `trackedLandmarks`: the same, for the tracked face (5.5). |
 | `pairs` | (on `frame`) `pairs`: one `{ a, b, distance, contact }` per pair of faces (below). |
 
-- **Positions** (`anchors`, `landmarks`) are in **display space, normalized**: from 0 to 1 over the displayed image,
+- **Positions** (`anchors`, `landmarks`) are those of the face **as drawn**, moved by the stack's morphs (5.5), so
+  they match the image; `trackedLandmarks` are those of the tracked face, for a script that derives its own
+  expression measures from the landmarks. `pose`, `size` and `blendshapes` describe the tracked face. All positions
+  are in **display space, normalized**: from 0 to 1 over the displayed image,
   origin at the top left, **y down** (as in a canvas), mirroring applied, so they match what the person sees. x is
   over the width and y over the height: `dx * frame.aspect` and `dy` measure an on-screen distance in screen heights
   (a circle on screen has the same radius in both). There are no pixel sizes: they depend on the device, and a
@@ -693,6 +760,8 @@ frames it skipped, 12.7), `frame.aspect` (the displayed width / height, e.g. 0.5
 - With a live source, `f.random()` is seeded randomly at each activation, so that random choices differ between
   sessions. The same rule applies to `{ pick, by: "random" }` assets (10.1).
 - A host MAY fix the seed (reference engine: `createEngine({ seed })`), e.g. to reproduce a bug.
+- Morphs (6.3), plugin morphs included (14), are deterministic: with a file source, the drawn face (5.5) is the same
+  on every run.
 
 ### 12.6 Canvas
 
@@ -771,6 +840,8 @@ The sandbox runs the script off the rendering thread: a slow script makes its ow
   from `pairContact` to `pairSeparate`. A pair missing from a frame (one face not tracked for a moment) keeps its
   state during the grace delay of the face ids (5.4); a face that leaves while in contact ends the contact with
   `pairSeparate`.
+- Events read the **tracked** face (5.5): a morph never fires or prevents one (a pushed-out mouth does not fire
+  `kiss`, two snouts that touch do not fire `pairContact`).
 - Expression events fire **once** at the start of the gesture, with **hysteresis** (no bursts on the slightest twitch).
 - Expression events MUST keep working when blendshapes are dropped (16.2): the engine then derives them from the
   landmark geometry (mouth opening, eyelid opening, eyebrow height, mouth corners…), mapped to the same 0–1 scale as
@@ -782,8 +853,14 @@ The sandbox runs the script off the rendering thread: a slow script makes its ow
 
 - Plugins are **trusted code**, installed by the host. A filter CANNOT embed a plugin; it declares the plugins it needs
   in `requires.plugins`.
-- A plugin MAY add: sources, trackers, landmark modifiers, events, anchors, data paths, layer types, render passes,
+- A plugin MAY add: sources, trackers, face morphs, events, anchors, data paths, layer types, render passes,
   audio effects, asset loaders.
+- A **face morph** is a layer type whose instances add a move to the drawn face (5.5) of the faces they select, as
+  `morph` does: the engine applies their `visible`, `opacity` and `faces`, sums them with the stack's other morphs
+  and applies the limit of 6.3. A plugin never changes the tracked face; a filter that does not declare one of its
+  layer types is not changed by it. A face morph MUST be deterministic for a sequence of frames in media time
+  (12.5): one that keeps state (a calibration on the person's neutral face, a temporal filter) resets it when the
+  media time jumps (a seek, a loop).
 - A plugin MUST publish the schema of its vocabulary, which is merged into validation and documentation.
 - **Third-party** plugins MUST prefix their vocabulary: `myplugin:type`, `myplugin:anchor`, data `ext.myplugin.…`.
   Official plugins of the project use plain names.
@@ -965,6 +1042,10 @@ structure of a manifest.
   for at least 100 ms (`events.pairSeparate.minDurationMs`); `pairContact` fires on the first frame in contact
   (`minDurationMs` 0). Its face outline is the face oval of the landmarks; head centres and face units come from the
   `head` frame (Appendix D), so a turned head keeps its unit. To be checked on clips of people actually touching.
+- Face morphs (6.3): the maximum move of 1 face unit per vertex, and the width of the reference skirt (`max(0.5,
+  1.5 × the largest move of an outline vertex)` face units). Measured on the test clips and a Redmi Note 11S (#50;
+  `docs/decisions/face-morph.md`): to check on more faces and with real filters, where a stretched surrounding or a
+  blurred snout shows.
 - Numeric limits (package size, dimensions, number of layers) after measurements on mobile: the phase 0 runs only
   drew a debug overlay (1–3 ms per frame), so rendering limits are measured with real layers (benchmark page,
   adaptive quality).
@@ -1006,6 +1087,11 @@ model, which does not change with expressions.
 - `follow: rigid`: the landmarks are taken on the canonical model and transformed by the head pose.
 - `follow: expression`: the live landmarks of the current frame are used (then smoothed).
 - In both cases the anchor orientation is the `head` orientation.
+
+**Anchors under a morph** (5.5). The morph moves the 468 vertices of the face mesh, in the `head` frame. An anchor
+moves by the mean move of its landmarks above, turned into camera space by the `head` frame, and added to its rigid
+or expression position. The `head` anchor does not move. The 10 iris landmarks (468–477), which are not mesh
+vertices, move by the mean move of their eye's contour.
 
 ## Appendix E — Reference color grading (informative)
 

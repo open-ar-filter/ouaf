@@ -21,7 +21,7 @@ export type Easing = 'linear' | `${'in' | 'out' | 'inOut'}${'Quad' | 'Cubic' | '
 export const DEFAULT_EASING: Easing = 'inOutQuad'
 
 /** Data a script may receive (`script.uses`, spec §12.4); the registry describes each one. */
-export const SCRIPT_USES = ['face.pose', 'face.blendshapes', 'face.anchors', 'face.landmarks', 'pairs'] as const
+export const SCRIPT_USES = ['face.pose', 'face.blendshapes', 'face.anchors', 'face.landmarks', 'face.trackedLandmarks', 'pairs'] as const
 /** Data a script may receive (`script.uses`, spec §12.4). */
 export type ScriptUse = (typeof SCRIPT_USES)[number]
 /** `uses` when the `script` section omits it. */
@@ -63,8 +63,13 @@ export interface FaceData<FS = Record<string, unknown>> {
   readonly blendshapes?: Readonly<Partial<Record<Blendshape, number>>>
   /** `face.anchors`: display space, normalized (0 to 1, origin top left, y down, mirroring applied). */
   readonly anchors?: Readonly<Partial<Record<FaceAnchor | (string & {}), Vec2>>>
-  /** `face.landmarks`: 478 × (x, y, z), same space as `anchors`; z is a relative depth at the scale of x. */
+  /**
+   * `face.landmarks`: 478 × (x, y, z), same space as `anchors`; z is a relative depth at the scale of x. The face as
+   * drawn: moved by the stack's `morph` layers (spec §5.5).
+   */
   readonly landmarks?: Float32Array
+  /** `face.trackedLandmarks`: as `landmarks`, but the face as tracked, before any `morph` (spec §5.5). */
+  readonly trackedLandmarks?: Float32Array
 }
 
 /** One pair of faces (`uses: ["pairs"]`). */

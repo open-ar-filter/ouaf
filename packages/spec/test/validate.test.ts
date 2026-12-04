@@ -196,6 +196,42 @@ describe('actionable errors', () => {
     expect(ok.warnings).toEqual([])
   })
 
+  it('morph: moves the face, so it uses the face; face anchors only', () => {
+    const snout = { type: 'morph', anchor: 'noseTip', center: [0, -0.3, 0], radius: 1.1, offset: [0, -0.05, 0.55], scale: [1.3, 1, 1] }
+    expect(codes(validateManifest({ ...base, requires: {}, layers: [snout] }).errors)).toEqual(['requires-face@/requires'])
+    const r = validateManifest({ ...base, layers: [snout, { type: 'morph', radius: 1.8, scale: 1.1 }] })
+    expect(r.errors).toEqual([])
+    expect(r.warnings).toEqual([])
+    const screen = validateManifest({
+      ...base,
+      layers: [
+        { type: 'morph', anchor: 'screen', scale: 1.2 },
+        { type: 'morph', anchor: ['leftEye', 'screen'], scale: 1.2 },
+        { type: 'morph', anchor: 'nose', scale: 1.2 },
+      ],
+    })
+    expect(codes(screen.errors)).toEqual(['not-face-anchor@/layers/0/anchor', 'not-face-anchor@/layers/1/anchor/1', 'unknown-anchor@/layers/2/anchor'])
+    // A malformed morph still uses the face: no "unused requirement" on top of its error.
+    const bad = validateManifest({ ...base, layers: [{ type: 'morph', offset: [0, 0, 2] }] })
+    expect(codes(bad.errors)).toEqual(['type@/layers/0/offset'])
+    expect(bad.warnings).toEqual([])
+  })
+
+  it('morph: warns when a fixed morph moves nothing, or moves so far in the face plane that the image folds', () => {
+    const w = (layer: Record<string, unknown>) => codes(validateManifest({ ...base, layers: [{ type: 'morph', ...layer }] }).warnings)
+    expect(w({})).toEqual(['morph-no-effect@/layers/0'])
+    expect(w({ offset: [0, 0, 0], scale: [1, 1, 1] })).toEqual(['morph-no-effect@/layers/0'])
+    expect(w({ offset: { param: 'amount' } })).toEqual([]) // a bound value is not judged
+    expect(w({ scale: { param: 'amount' } })).toEqual([])
+    expect(w({ offset: [0, 0, 1] })).toEqual([]) // towards the camera: no fold in the face plane
+    expect(w({ offset: [0.6, 0, 0] })).toEqual([]) // 0.6 of the default radius of 1
+    expect(w({ offset: [0.6, 0.3, 0] })).toEqual(['morph-fold@/layers/0/offset'])
+    expect(w({ offset: [0.3, 0, 0], radius: 0.4 })).toEqual(['morph-fold@/layers/0/offset'])
+    expect(w({ offset: [0.3, 0, 0], radius: [0.5, 0.2, 1] })).toEqual([]) // 0.6 of the x radius
+    expect(w({ offset: [0, 0.3, 0], radius: [0.5, 0.2, 1] })).toEqual(['morph-fold@/layers/0/offset'])
+    expect(w({ offset: [0.3, 0, 0], radius: { param: 'r' } })).toEqual([])
+  })
+
   it('faceTexture: src follows the rules of image content, and anchoring properties are refused', () => {
     const r = validateManifest({
       ...base,

@@ -139,6 +139,20 @@ describe('script frame data (spec §12.4, §15.2)', () => {
     expect([...second!.landmarks!.subarray(0, 3)].map((x) => +x.toFixed(4))).toEqual([0.25, 0.75, 0.1])
   })
 
+  it('gives the tracked landmarks for face.trackedLandmarks: the drawn ones while no morph is drawn (#50)', () => {
+    const faces = createFaceFrame(1)
+    faces.count = 1
+    faces.landmarks.set([0.25, 0.75, 0.1])
+    const { data } = bindingData(pose)
+    const builder = new FrameDataBuilder(['face.landmarks', 'face.trackedLandmarks'], [])
+    const [face] = builder.build(source(faces, [1], data)).faces
+    expect(face!.trackedLandmarks).toBeInstanceOf(Float32Array)
+    expect(face!.trackedLandmarks).not.toBe(face!.landmarks)
+    expect([...face!.trackedLandmarks!]).toEqual([...face!.landmarks!])
+    const only = new FrameDataBuilder(['face.landmarks'], []).build(source(faces, [1], data)).faces[0]!
+    expect(only.trackedLandmarks).toBeUndefined()
+  })
+
   it('allocates nothing per frame with the default uses and four faces (#129)', () => {
     const faces = createFaceFrame(4)
     faces.count = 4
