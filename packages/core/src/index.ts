@@ -63,7 +63,7 @@ export {
 } from './engine/plugin.ts'
 export { builtinPlugins, createDefaultFaceTracker, type DefaultFaceTrackerOptions } from './engine/builtin.ts'
 export {
-  type LayerTypeImpl, type LayerDecl, type LayerInstance, type PassLayer, type ObjectLayer, type ObjectPlacement,
+  type LayerTypeImpl, type LayerDecl, type LayerInstance, type PassLayer, type ObjectLayer, type ObjectPlacement, type MorphLayer, type MorphFace,
   type LayerContext, type FrameContext, type PassContext, type ObjectsView, type HostAssetReader
 } from './engine/layer-type.ts'
 export { type AssetLoader, type AssetRequest, type LoaderKind, type LoadedAssets } from './engine/assets.ts'

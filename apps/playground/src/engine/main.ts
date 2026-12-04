@@ -97,6 +97,8 @@ const throttle: TrackingThrottle = { ms: Math.max(0, Number(params.get('throttle
  * test clips otherwise, so that the browser tests do not depend on the speed of the machine.
  */
 const ADAPT = params.has('adapt') ? params.get('adapt') !== '0' : choice.kind !== 'clip' || throttle.ms > 0
+/** `?mesh`: draws the morphed face meshes and their skirts as wireframes (#50), to tune morphs. */
+if (params.has('mesh')) internal.morphDebug.wireframe = true
 /** `?signals`: compares the expression signals from blendshapes and from the geometry, live. */
 const SIGNALS = params.has('signals')
 /**

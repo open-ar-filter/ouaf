@@ -3,6 +3,7 @@
  * with the face camera, written as MediaPipe-style landmarks. No image of anyone is involved.
  */
 import { CANONICAL_FACE } from '../src/anchoring/canonical-face.ts'
+import { CANONICAL_MESH_CM } from '../src/anchoring/canonical-mesh.ts'
 import { FACE_CAMERA_FOV_Y_DEG } from '../src/anchoring/face-pose.ts'
 import { LANDMARK_COUNT, LANDMARKS_STRIDE, type FaceFrame } from '../src/face.ts'
 
@@ -68,6 +69,29 @@ export function writeSyntheticFace(faces: FaceFrame, face: number, pose: Synthet
     faces.landmarks[base + i * 3] = 0.5 + x / (2 * d * aspect)
     faces.landmarks[base + i * 3 + 1] = 0.5 - y / (2 * d)
     // MediaPipe's z: relative depth, smaller = closer, in the scale of x.
+    faces.landmarks[base + i * 3 + 2] = -(z - zc) / (2 * -zc * tan * aspect)
+  }
+}
+
+/**
+ * Writes face `face` of `faces` as the **whole** canonical mesh seen under `pose`: every one of its 468 vertices at
+ * its own place (the irises repeat eye landmarks), for the tests that need the surface of the face (#50).
+ */
+export function writeSyntheticMesh(faces: FaceFrame, face: number, pose: SyntheticPose): void {
+  if (!faces.width || !faces.height) {
+    faces.width = 1280
+    faces.height = 720
+  }
+  const aspect = faces.width / faces.height
+  const tan = Math.tan((FACE_CAMERA_FOV_Y_DEG * D) / 2)
+  const zc = (pose.t ?? [0, 0, -60])[2]
+  const base = face * LANDMARKS_STRIDE
+  for (let i = 0; i < LANDMARK_COUNT; i++) {
+    const v = (i < 468 ? i : i < 473 ? 263 : 33) * 3
+    const [x, y, z] = posePoint(pose, [CANONICAL_MESH_CM[v]!, CANONICAL_MESH_CM[v + 1]!, CANONICAL_MESH_CM[v + 2]!])
+    const d = -z * tan
+    faces.landmarks[base + i * 3] = 0.5 + x / (2 * d * aspect)
+    faces.landmarks[base + i * 3 + 1] = 0.5 - y / (2 * d)
     faces.landmarks[base + i * 3 + 2] = -(z - zc) / (2 * -zc * tan * aspect)
   }
 }

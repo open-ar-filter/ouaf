@@ -7,6 +7,8 @@
   ],
   "stacks": [
     { "name": "glasses + vintage + text-bubble", "clip": "pesquet-walk", "maxFaces": 1, "filters": ["/filters/glasses/", "/filters/vintage/", "/filters/text-bubble/"] },
+    { "name": "morph: snout", "clip": "pesquet-closeup", "maxFaces": 1, "filters": ["/filters/fixtures/morph-snout/"] },
+    { "name": "morph: snout + fur", "clip": "pesquet-closeup", "maxFaces": 1, "filters": ["/filters/fixtures/morph-snout-fur/"] },
     { "name": "big-eyes + duo + ai-birthday", "clip": "two-faces-stacked", "maxFaces": 2, "filters": ["/filters/big-eyes/", "/filters/duo/", "/filters/ai-birthday/"] }
   ]
 }

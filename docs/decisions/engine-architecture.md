@@ -156,6 +156,8 @@ tracker; each v1 layer type is added there as its own plugin. Built-in plugins a
   render(pass) }`. `render` reads `pass.input` (texture of the image so far) and draws into `pass.output` with
   `pass.drawFullscreen(material)` (vertex shader: `FULLSCREEN_VERTEX`, `vUv` in [0, 1]). `active = false` skips the
   pass (and its full-screen copy) for the frame.
+- **morph** (#50, experimental): `{ kind: 'morph', stage: 'warp', update(frame), displace(face, out, opacity) }`:
+  see [Face morphs](#face-morphs-50).
 - **object** (`objects`, `overlay` stages): `{ kind: 'object', stage, object, update(frame) }`. `object` is a three.js
   root added to the shared scene; the layer positions its children in `update` (one per face when `faces` selects
   several) and toggles their visibility. It may list its instances' `placements` (object, anchor, face id, offset
@@ -190,6 +192,15 @@ builtin such as `Array.prototype.sort` calls the function; and when a conditiona
 (`projectToUv`, `WarpPacker`, `videoToCameraInPlace`), and merge with `NaN` through two stores. The unit tests measure
 the per-frame paths with V8's default inlining (`bytesPerCall`, in each component's tests) and with only small
 functions inlined (`allocation-inlining.test.ts`), which catches a boxing call whatever V8 decides to inline.
+
+## Face morphs (#50)
+
+A third kind of layer instance, `MorphLayer`, moves the face instead of drawing: `displace(face, out, opacity)` writes
+a displacement of the 468 vertices of the face mesh, in face units in the head frame. Every frame, after the layers'
+`update`, the engine sums the morph layers of the whole stack per face into a `FaceShape` (tracked positions, summed
+and limited field, drawn positions), and one pass, `MorphPass`, first in the `warp` stage, redraws the image on the
+moved meshes. The tracked face is never changed. Design, measurements and what is still to come (the `morph` layer of
+the format, anchors and occlusion on the drawn face, the plugin hook): [`face-morph.md`](face-morph.md).
 
 ## Stages and compositing (spec §7)
 
