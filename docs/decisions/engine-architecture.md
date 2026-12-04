@@ -143,7 +143,7 @@ canvas, fences, tracker and layer types); `engine-node.test.ts` runs the orchest
 A plugin is `{ name, version, official?, vocabulary?, setup(api) }`. `vocabulary` (layer types with their TypeBox
 schemas, anchors, events, data paths) is merged into the engine's validation registry (`engine.registry`, used by
 `validateManifest`); third-party names are prefixed (`acme:glow`). `setup` registers implementations:
-`registerLayerType`, `registerTracker`, `registerAssetLoader`, `registerSource`, `registerLandmarkModifier`,
+`registerLayerType`, `registerTracker`, `registerAssetLoader`, `registerSource`, `registerTrackingObserver`,
 `registerRenderPass`, `registerEventSource`. The engine's own features are plugins (`builtinPlugins()`): today the face
 tracker; each v1 layer type is added there as its own plugin. Built-in plugins are official and declare no vocabulary
 (the v1 vocabulary is in `createRegistry()`).
@@ -156,8 +156,12 @@ tracker; each v1 layer type is added there as its own plugin. Built-in plugins a
   render(pass) }`. `render` reads `pass.input` (texture of the image so far) and draws into `pass.output` with
   `pass.drawFullscreen(material)` (vertex shader: `FULLSCREEN_VERTEX`, `vUv` in [0, 1]). `active = false` skips the
   pass (and its full-screen copy) for the frame.
-- **morph** (#50; experimental for plugins until PR 4): `{ kind: 'morph', stage: 'warp', update(frame),
-  displace(face, out, opacity) }`: see [Face morphs](#face-morphs-50).
+- **morph** (#50): `{ kind: 'morph', stage: 'warp', update(frame), displace(face, out) }`: see
+  [Face morphs](#face-morphs-50).
+
+Every kind may implement `reset()`: the engine calls it when the source changes and when a file source starts a new
+run (a seek back, a loop), so that a layer keeping state across frames gives the same images for the same frames
+(spec §12.5).
 - **object** (`objects`, `overlay` stages): `{ kind: 'object', stage, object, update(frame) }`. `object` is a three.js
   root added to the shared scene; the layer positions its children in `update` (one per face when `faces` selects
   several) and toggles their visibility. It may list its instances' `placements` (object, anchor, face id, offset
@@ -196,9 +200,11 @@ functions inlined (`allocation-inlining.test.ts`), which catches a boxing call w
 
 ## Face morphs (#50)
 
-A third kind of layer instance, `MorphLayer`, moves the face instead of drawing: `displace(face, out, opacity)` writes
-a displacement of the 468 vertices of the face mesh, in face units in the head frame. The built-in `morph` layer type
-(`layers/morph/layer.ts`) is one. Every frame, **before** the other layers' `update`, the engine updates the morph
+A third kind of layer instance, `MorphLayer`, moves the face instead of drawing: `displace(face, out)` writes a
+displacement of the 468 vertices of the face mesh, in face units in the head frame. The built-in `morph` layer type
+(`layers/morph/layer.ts`) is one, the official plugin `@ouaf/caricature` another (spec §14: a plugin's face morph is a
+layer type). The engine applies the declaration's `faces`, `visible` and `opacity` to every morph alike
+(`engine/morph-host.ts`), so a plugin only writes its move. Every frame, **before** the other layers' `update`, the engine updates the morph
 layers of the whole stack and sums them per face into a `FaceShape` (tracked positions, summed and limited field,
 drawn positions), and one pass, `MorphPass`, first in the `warp` stage, redraws the image on the moved meshes.
 

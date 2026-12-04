@@ -471,9 +471,9 @@ describe('morph layers in the engine', () => {
     vi.restoreAllMocks()
   })
 
-  /** A plugin whose `morph:push` layer pushes the nose tip forward, with the opacity `state.opacity`. */
+  /** A plugin whose `morph:push` layer pushes the nose tip forward. */
   function morphPlugin() {
-    const state = { opacity: 1, applies: true, calls: [] as Array<{ slot: number; id: number; local: number; zeroed: boolean; time: number }>, updates: 0 }
+    const state = { applies: true, resets: 0, calls: [] as Array<{ slot: number; id: number; local: number; zeroed: boolean; time: number }>, updates: 0 }
     const plugin: OuafPlugin = {
       name: 'morph',
       version: '1.0.0',
@@ -485,12 +485,12 @@ describe('morph layers in the engine', () => {
             kind: 'morph',
             stage: 'warp',
             update: () => void state.updates++,
-            displace(face: MorphFace, out: Float32Array, opacity: Float64Array) {
-              state.calls.push({ slot: face.slot, id: face.id, local: face.local.length, zeroed: out.every((v) => v === 0) && opacity[0] === 1, time: face.time })
+            displace(face: MorphFace, out: Float32Array) {
+              state.calls.push({ slot: face.slot, id: face.id, local: face.local.length, zeroed: out.every((v) => v === 0), time: face.time })
               out[5] = 0.5
-              opacity[0] = state.opacity
               return state.applies
             },
+            reset: () => void state.resets++,
             dispose() {},
           }),
         }),
@@ -498,8 +498,15 @@ describe('morph layers in the engine', () => {
     return { plugin, state }
   }
 
+  // The engine applies the common properties of a face morph (spec §14): `opacity` here, `faces` and `visible` too.
   const morphFilter = (id: string) =>
-    memorySource({ manifest: manifest(id, { requires: { face: true, plugins: ['morph@^1'] }, layers: [{ type: 'morph:push' }, { type: 'morph:push' }] }) })
+    memorySource({
+      manifest: manifest(id, {
+        requires: { face: true, plugins: ['morph@^1'] },
+        params: { o: { type: 'number', default: 1, min: 0, max: 1 } },
+        layers: [{ type: 'morph:push', opacity: { param: 'o' } }, { type: 'morph:push', opacity: { param: 'o' }, faces: 'first' }],
+      }),
+    })
 
   it('sums the morph layers of the stack per face and draws them in one pass, first in the warp stage', async () => {
     const tracker = fakeTrackerPlugin({ faces: 2 })
@@ -513,16 +520,18 @@ describe('morph layers in the engine', () => {
     expect(pass).toBeInstanceOf(MorphPass)
     expect(pass.active).toBe(true)
     expect(morph.state.updates).toBe(2)
-    // Two layers × two faces, each with a zeroed buffer of its own.
-    expect(morph.state.calls.map((c) => c.slot)).toEqual([0, 0, 1, 1])
+    // Two layers × two faces, each with a zeroed buffer of its own; the second only on the first face.
+    expect(morph.state.calls.map((c) => c.slot)).toEqual([0, 0, 1])
     expect(morph.state.calls.every((c) => c.zeroed && c.local === SHAPE_STRIDE && c.id > 0 && c.time === 0.5)).toBe(true)
 
-    // Opacity 0: nothing to draw, the pass is skipped.
-    morph.state.opacity = 0
+    // Opacity 0: the layer is not asked, nothing to draw, the pass is skipped.
+    const asked = morph.state.calls.length
+    handle.setParam('o', 0)
     await engine.pushFrame(frameImage(), 0.6)
     expect(pass.active).toBe(false)
+    expect(morph.state.calls).toHaveLength(asked)
 
-    morph.state.opacity = 0.5
+    handle.setParam('o', 0.5)
     await engine.pushFrame(frameImage(), 0.62)
     expect(pass.active).toBe(true)
     // A layer that does not apply to the face adds nothing.
@@ -534,6 +543,22 @@ describe('morph layers in the engine', () => {
     handle.remove()
     await engine.pushFrame(frameImage(), 0.7)
     expect(view.rendered.at(-1)!.warp).toHaveLength(0)
+    engine.dispose()
+  })
+
+  it('resets the layers on a new run of a file source (a seek back, a loop), not between frames', async () => {
+    const tracker = fakeTrackerPlugin()
+    const morph = morphPlugin()
+    const { engine } = nodeEngine({ plugins: [tracker.plugin, morph.plugin] })
+    await engine.addFilter(morphFilter('push'))
+    await engine.pushFrame(frameImage(), 0.5)
+    const first = morph.state.resets
+    await engine.pushFrame(frameImage(), 0.6)
+    await engine.pushFrame(frameImage(), 0.6)
+    expect(morph.state.resets).toBe(first)
+    // Back in time: both layers forget.
+    await engine.pushFrame(frameImage(), 0.1)
+    expect(morph.state.resets).toBe(first + 2)
     engine.dispose()
   })
 

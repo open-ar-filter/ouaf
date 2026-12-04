@@ -586,9 +586,8 @@ function checkLayers(ctx: Ctx) {
     if (ctx.errors.length === before) walk(ctx, layer, def.schema, path)
     if (def.anchored && layer.anchor === undefined) ctx.usesFace = true // default anchor: "head"
     if (layer.type === 'color' && layer.region === 'face') ctx.usesFace = true // masked by the tracked face ovals
-    if (layer.type === 'faceTexture') ctx.usesFace = true // painted on the tracked face mesh
     if (layer.type === 'shader') checkShader(ctx, layer as TShaderLayer, path)
-    if (layer.type === 'morph') ctx.usesFace = true // moves the tracked face mesh
+    if (def.face) ctx.usesFace = true // painted on or moving the tracked face mesh (faceTexture, face morphs)
     if (layer.type === 'morph' && ctx.errors.length === before) checkMorph(ctx, layer as TMorphLayer, path)
     if (layer.id !== undefined) {
       if (ids.has(layer.id)) err(ctx, 'duplicate-id', `${path}/id`, `Duplicate layer id "${layer.id}" (already used by /layers/${ids.get(layer.id)}).`)

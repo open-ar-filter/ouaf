@@ -232,7 +232,7 @@ describe('TrackingHub: eager trackers (docs/decisions/tracking-worker.md)', () =
       configure: () => {},
       dispose: () => {},
     }
-    const hub = new TrackingHub({ impl: { id: 'w', create: async () => tracker }, env: { assetsBaseUrl: '/', warn: () => {} }, maxFaces: 1, modifiers: [], onError: () => {} })
+    const hub = new TrackingHub({ impl: { id: 'w', create: async () => tracker }, env: { assetsBaseUrl: '/', warn: () => {} }, maxFaces: 1, observers: [], onError: () => {} })
     await hub.setNeeds({ face: true, blendshapes: true })
     hub.submit(input, 0, 0)
     hub.submit(input, 33, 0.033) // busy: remembered

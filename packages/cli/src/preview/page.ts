@@ -10,6 +10,7 @@
  *
  * Browser code only: no Node API. Talks to Node through `window.ouafPreview` (`protocol.ts`).
  */
+import { caricaturePlugin } from '@ouaf/caricature'
 import {
   BLENDSHAPES_STRIDE, OfflineVideoSource, blendshapeIndex, createDefaultFaceTracker, createEngine, type EngineStats,
   type FaceFrame, type FrameImage, type OuafPlugin
@@ -57,7 +58,7 @@ function signalsOf(b: Float32Array, o: number): Record<PreviewSignal, number> {
 }
 
 /**
- * Records the peak of each signal: a landmark modifier sees every tracking result, before the engine reads its
+ * Records the peak of each signal: a tracking observer sees every tracking result, before the engine reads its
  * blendshapes (it changes nothing). A result without blendshapes (all zero) is skipped.
  */
 function peakPlugin(peaks: Partial<Record<PreviewSignal, PreviewPeak>>): OuafPlugin {
@@ -75,7 +76,7 @@ function peakPlugin(peaks: Partial<Record<PreviewSignal, PreviewPeak>>): OuafPlu
     name: 'preview-peaks',
     version: '1.0.0',
     setup(api) {
-      api.registerLandmarkModifier({ id: 'preview-peaks', modify: record })
+      api.registerTrackingObserver(record)
     },
   }
 }
@@ -166,7 +167,7 @@ async function render(job: PreviewJob): Promise<PreviewPageOutcome> {
     canvas,
     assetsBaseUrl: new URL('./', document.baseURI).href,
     maxFaces: job.maxFaces,
-    plugins: [facePlugin, peakPlugin(peaks)],
+    plugins: [facePlugin, caricaturePlugin, peakPlugin(peaks)],
     ...(job.seed === undefined ? {} : { seed: job.seed }),
   })
   let stats: EngineStats | undefined

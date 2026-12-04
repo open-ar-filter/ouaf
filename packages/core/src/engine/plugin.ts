@@ -38,7 +38,7 @@ export interface PluginApi {
   registerTracker(impl: FaceTrackerImpl): void
   registerAssetLoader(loader: AssetLoader): void
   registerSource(impl: SourceImpl): void
-  registerLandmarkModifier(modifier: LandmarkModifier): void
+  registerTrackingObserver(observer: TrackingObserver): void
   registerRenderPass(impl: RenderPassImpl): void
   registerEventSource(impl: EventSourceImpl): void
 }
@@ -182,11 +182,13 @@ export interface TrackerEnv {
   readonly store?: { get(): unknown; set(value: unknown): void }
 }
 
-/** Modifies landmarks after tracking, before anchors and layers (e.g. caricature). Must not allocate. */
-export interface LandmarkModifier {
-  readonly id: string
-  modify(faces: FaceFrame): void
-}
+/**
+ * Sees each tracking result once, as the tracker gives it: before the engine smooths it, gives the faces their ids
+ * and reads their expressions (`registerTrackingObserver`). Read only: it must not change the faces nor keep them
+ * after the call, and must not allocate. A plugin that changes the shape of a face is a face morph instead (spec §14:
+ * a layer type whose instances are `MorphLayer`s).
+ */
+export type TrackingObserver = (faces: Readonly<FaceFrame>) => void
 
 // ---------------------------------------------------------------------------------------------
 // Sources, render passes, events

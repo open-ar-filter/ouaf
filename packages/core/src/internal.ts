@@ -27,15 +27,10 @@ export { SIGNAL, blendshapeSignals, createSignals } from './expressions/signals.
 // Engine tuning of the playground
 export { BACKEND_STORE_PREFIX } from './engine/backend-choice.ts'
 export { type TrackingThrottle, throttlePlugin } from './engine/throttle.ts'
-export { compileNumberBinding } from './bindings/compile.ts'
 export { lutTextureData } from './layers/color/cube.ts'
 
-// Face morphs (#50): the playground's caricature layer type and its mesh overlay, until the plugin exists (PR 4)
-export { CANONICAL_MESH } from './anchoring/canonical-mesh.ts'
-export { FACE_MESH_VERTICES } from './anchoring/face-mesh.ts'
-export { morphAnchor, type MorphAnchor } from './layers/morph/field.ts'
+// Face morphs (#50): the playground's mesh overlay
 export { morphDebug } from './layers/morph/pass.ts'
-export { parseFacesSelector, selectFaces } from './layers/faces.ts'
 
 // Engines in Node tests, on a fake compositor (#233)
 export { type EngineInternals } from './engine/engine.ts'

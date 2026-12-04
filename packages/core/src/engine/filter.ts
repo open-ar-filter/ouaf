@@ -4,6 +4,7 @@
 import { formatIssues, validateManifest, type SpecRegistry, type Stage, type TManifest } from '@ouaf/spec'
 import { satisfies } from './semver.ts'
 import { Emitter } from './emitter.ts'
+import { hostMorph, type HostedMorph } from './morph-host.ts'
 import { IncompatibleEngineError, InvalidManifestError, InvalidParamError, MissingPluginError, OuafError, withParamErrors, type OuafWarningCode } from './errors.ts'
 import { boundAssetParams, contentRefs } from './content.ts'
 import { HostAssets } from './host-assets.ts'
@@ -123,6 +124,8 @@ export interface FilterLoadEnv {
 export interface LoadedLayer {
   readonly decl: LayerDecl
   readonly instance: LayerInstance
+  /** A face morph, with the common properties the engine applies to it (`morph-host.ts`). */
+  readonly morph?: HostedMorph
 }
 
 /**
@@ -407,8 +410,9 @@ export async function loadFilter(
   const layers: LoadedLayer[] = []
   try {
     for (let i = 0; i < decls.length; i++) {
-      const instance = await impls[i]!.create(decls[i]!, ctxOf(i))
-      layers.push({ decl: decls[i]!, instance })
+      const ctx = ctxOf(i)
+      const instance = await impls[i]!.create(decls[i]!, ctx)
+      layers.push({ decl: decls[i]!, instance, ...(instance.kind === 'morph' ? { morph: hostMorph(instance, decls[i]!, ctx) } : {}) })
     }
   } catch (error) {
     for (const l of layers) l.instance.dispose()

@@ -10,6 +10,7 @@
  * spec §12.1 file regime) to a one-pixel `readPixels`, which waits for the GPU to finish it. Device adaptation is off,
  * so every case does the same work on every device. Scripts run in their Worker meanwhile, not on the timed path.
  */
+import { caricaturePlugin } from '@ouaf/caricature'
 import { collectDeviceInfo } from '@ouaf/core/perf'
 import { createEngine, OfflineVideoSource, VERSION, type Engine, type EngineStats } from '@ouaf/core'
 import { loadDemos, underBase } from '../engine/demos.ts'
@@ -93,7 +94,7 @@ async function measure(c: BenchCase, warmup: number, frames: number, progress: (
       assetsBaseUrl: new URL('./', document.baseURI).href,
       maxFaces: c.maxFaces,
       // The fixtures may use the playground's layer types.
-      plugins: [playgroundPlugin],
+      plugins: [playgroundPlugin, caricaturePlugin],
       adaptation: false,
       seed: 1,
       ...(BACKEND ? { trackerBackend: BACKEND } : {}),

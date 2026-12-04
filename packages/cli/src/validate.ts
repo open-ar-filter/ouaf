@@ -6,7 +6,7 @@
  * line and column are given when known, so humans and AI agents can go straight to the fix.
  */
 import {
-  assetKind, checkPackageEntries, checkPackageSize, checkShaderSource, closest, createRegistry, CubeError, formatBytes, gltfChunks, gltfProblems,
+  assetKind, checkPackageEntries, checkPackageSize, checkShaderSource, closest, CubeError, formatBytes, gltfChunks, gltfProblems,
   IMAGE_MAX_SIDE, kindFromPath, ktx2Problem, missingManifestHint, PACKAGE_RECOMMENDED_BYTES, parseCube, parseShaderLog, ShaderDeclarationError, shaderUniformType,
   shaderVertex, validateManifest, VIDEO_MAX, wrapShader,
 } from '@ouaf/spec'
@@ -17,6 +17,7 @@ import { BrowserSetupError } from './browser.ts'
 import type { GlslCompiler, ProgramLog } from './glsl.ts'
 import { jsonLocator, jsonSyntaxError, type JsonLocator } from './json-locate.ts'
 import { sniff, type Format, type MediaInfo } from './media.ts'
+import { officialRegistry } from './registry.ts'
 import { openPackage, SourceError, type PackageSource } from './source.ts'
 import { ZipError } from './zip.ts'
 
@@ -82,7 +83,7 @@ export const GLSL_MAX_FACES = [1, 16] as const
 
 /** Options of `validatePackage`: the plugins' vocabulary, the GLSL compiler. */
 export interface ValidateOptions {
-  /** Vocabulary of loaded plugins (defaults to the built-in registry). */
+  /** Vocabulary of loaded plugins (defaults to the format's and the official plugins', `officialRegistry`). */
   registry?: SpecRegistry
   /**
    * Compiles the shader layers' programs (`chromiumCompiler()` for `ouaf validate`). Without it, or when it throws a
@@ -718,7 +719,7 @@ function checkBudget(ctx: Ctx) {
 
 /** Validates a package from any source. */
 export async function validatePackage(source: PackageSource, options: ValidateOptions = {}): Promise<PackageReport> {
-  const reg = options.registry ?? createRegistry()
+  const reg = options.registry ?? officialRegistry()
   const ctx: Ctx = {
     source, errors: [], warnings: [], skipped: [], files: new Map(), referenced: new Set(), options,
     locate: () => ({ line: 1, column: 1 }),

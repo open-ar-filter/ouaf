@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { FaceFrame } from '../src/face.ts'
-import type { FaceTrackerImpl, FrameTracker, LandmarkModifier, TrackerConfig } from '../src/engine/plugin.ts'
+import type { FaceTrackerImpl, FrameTracker, TrackerConfig, TrackingObserver } from '../src/engine/plugin.ts'
 import { TRACKING_RATE_WINDOW_MS, TrackingHub } from '../src/engine/tracking.ts'
 
 const input = { videoWidth: 64, videoHeight: 48 } as HTMLVideoElement
@@ -58,13 +58,13 @@ function fakeTracker(options: { faces?: number; mode?: 'sync' | 'manual' | 'thro
   }
 }
 
-function hub(impl: FaceTrackerImpl | undefined, options: { maxFaces?: number; modifiers?: LandmarkModifier[] } = {}) {
+function hub(impl: FaceTrackerImpl | undefined, options: { maxFaces?: number; observers?: TrackingObserver[] } = {}) {
   const errors: unknown[] = []
   const h = new TrackingHub({
     impl,
     env: { assetsBaseUrl: '/', warn: () => {} },
     maxFaces: options.maxFaces ?? 2,
-    modifiers: options.modifiers ?? [],
+    observers: options.observers ?? [],
     onError: (e) => void errors.push(e),
   })
   return { hub: h, errors }
@@ -209,11 +209,11 @@ describe('TrackingHub: starting and configuring (spec §4.1, §16.2)', () => {
 })
 
 describe('TrackingHub: live frames (submit)', () => {
-  it('double-buffers results and runs the landmark modifiers on each new one', async () => {
+  it('double-buffers results and shows each new one to the tracking observers', async () => {
     const fake = fakeTracker()
-    const seen: FaceFrame[] = []
-    const modifier: LandmarkModifier = { id: 'm', modify: (f) => void seen.push(f) }
-    const { hub: h } = hub(implOf(fake.tracker), { modifiers: [modifier] })
+    const seen: Array<Readonly<FaceFrame>> = []
+    const observer: TrackingObserver = (f) => void seen.push(f)
+    const { hub: h } = hub(implOf(fake.tracker), { observers: [observer] })
     await h.setNeeds(FACE)
     h.submit(input, 0, 0.5)
     const front = h.faces

@@ -36,6 +36,19 @@ describe('fixture folders', () => {
     expect(r.stats.files).toBe(5)
   })
 
+  it('a filter of an official plugin (caricature) is checked against its vocabulary', async () => {
+    const r = await validatePath(join(import.meta.dirname, '../../../filters/fixtures/morph-caricature'))
+    expect(r.errors).toEqual([])
+    expect(r.warnings).toEqual([])
+    const bad = await run(memorySource({
+      'manifest.json': JSON.stringify({
+        ouaf: '1', id: 'c', name: 'c', version: '1.0.0', license: 'CC0-1.0',
+        requires: { face: true, plugins: ['caricature@^1'] }, layers: [{ type: 'caricature', amount: 5 }],
+      }),
+    }))
+    expect(bad.errors.map((e) => e.path)).toEqual(['/layers/0/amount'])
+  })
+
   it('broken: every problem located by file, line and JSON pointer', async () => {
     const r = await validatePath(join(fixtures, 'broken'))
     expect(r.ok).toBe(false)

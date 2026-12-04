@@ -286,6 +286,26 @@ A snout, a rounder head and bigger eyes, faded in by a parameter:
 }
 ```
 
+#### Caricature (the `caricature` plugin)
+
+`caricature`, a layer type of the project's official `caricature` plugin, exaggerates what makes the face
+recognisable: how it differs from an average face (a longer nose, a stronger chin, eyes set further apart). It learns
+the person's face from its frames towards the camera, from the first one on (a photo is enough), neutral frames
+counting far more than expressive ones, and keeps it up to date over about two seconds: expressions and tracking
+noise are not exaggerated. The features (eyes, nose, mouth) move, the outline of the face does not. A face turned
+more than 45° away teaches nothing (a face only seen in profile is left as it is). `amount` (-1 to 2, default 1, bindable): 1 doubles the difference, 0 leaves the face
+as it is, -1 gives the average face. Also `faces`, `visible`, `opacity`, and it adds up with `morph` layers. Needs
+`"requires": { "face": true, "plugins": ["caricature@^1"] }`; the host page must install the plugin (the playground
+and `ouaf preview` do), and `ouaf validate` knows it.
+
+```json ouaf=part
+{
+  "requires": { "face": true, "plugins": ["caricature@^1"] },
+  "params": { "amount": { "type": "number", "default": 1, "min": -1, "max": 2, "step": 0.05, "label": "Caricature" } },
+  "layers": [{ "type": "caricature", "amount": { "param": "amount" } }]
+}
+```
+
 ### `warp`
 
 `kind` (required: `bulge`, `pinch`, `swirl`, `stretch`), `anchor` (required: one anchor or a list of up to 8),

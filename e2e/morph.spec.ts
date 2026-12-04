@@ -173,8 +173,9 @@ test('each face of the frame is morphed', async ({ page }) => {
 })
 
 test('a nose pulled in on a head in profile, a caricature and a painted face are drawn without error', async ({ page }) => {
-  for (const fixture of ['morph-shrink', 'morph-caricature', 'morph-snout-fur']) {
-    await open(page, `source=pesquet-closeup&autostart&filter=/filters/fixtures/${fixture}/`)
+  // The caricature learns a face from its frames towards the camera (@ouaf/caricature): a frontal clip.
+  for (const [fixture, clip] of [['morph-shrink', 'pesquet-closeup'], ['morph-caricature', 'pesquet-talk'], ['morph-snout-fur', 'pesquet-closeup']]) {
+    await open(page, `source=${clip}&autostart&filter=/filters/fixtures/${fixture}/`)
     await shot(page, 'off', 0, 3)
     const d = await shotChanged(page, 'on', 1, 3, 'off')
     expect(d.border, fixture).toBeLessThanOrEqual(2)

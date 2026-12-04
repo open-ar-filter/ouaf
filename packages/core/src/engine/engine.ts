@@ -44,7 +44,8 @@ import { checkEncodingOptions, type VideoEncodingOptions } from './frame-encoder
 import { IncompatibleSourceError, OuafError, disposedError, type OuafWarningCode } from './errors.ts'
 import type { GpuFences } from './gpu-watchdog.ts'
 import { FilterInstance, bindingParams, createHandle, loadFilter, type FilterHandle, type FilterLoadEnv } from './filter.ts'
-import type { FrameContext, LayerContext, LayerInstance, LayerTypeImpl, MorphFace, MorphLayer, ObjectLayer, PassLayer } from './layer-type.ts'
+import type { FrameContext, LayerContext, LayerInstance, LayerTypeImpl, MorphFace, ObjectLayer, PassLayer } from './layer-type.ts'
+import type { HostedMorph } from './morph-host.ts'
 import { FaceShape, SHAPE_STRIDE } from '../anchoring/face-shape.ts'
 import { MorphPass } from '../layers/morph/pass.ts'
 import { FaceBindingData } from '../bindings/index.ts'
@@ -58,7 +59,7 @@ import { FrameStats, HeavyStackCheck, heavyStackMessage } from './stats.ts'
 import type {
   EventSourceImpl,
   FaceTrackerImpl,
-  LandmarkModifier,
+  TrackingObserver,
   OuafPlugin,
   PluginApi,
   RenderPassImpl,
@@ -361,7 +362,7 @@ export class Engine {
   #loaders = new Map<LoaderKind, AssetLoader>()
   #trackers: FaceTrackerImpl[] = []
   #sources: SourceImpl[] = []
-  #modifiers: LandmarkModifier[] = []
+  #observers: TrackingObserver[] = []
   #eventSources: EventSourceImpl[] = []
   #renderPasses: LayerInstance[] = []
   #stack: FilterInstance[] = []
@@ -382,7 +383,7 @@ export class Engine {
   #feedHost: FeedHost
   #passes: { [S in 'background' | 'face' | 'warp' | 'color']: PassLayer[] } = { background: [], face: [], warp: [], color: [] }
   /** The morph layers of the enabled filters (#50), the shape they sum into, and the pass that draws it. */
-  #morphs: MorphLayer[] = []
+  #morphs: HostedMorph[] = []
   #shape: FaceShape
   #morphPass: MorphPass | undefined
   #morphScratch = new Float32Array(SHAPE_STRIDE)
@@ -457,7 +458,7 @@ export class Engine {
         store: localBackendStore(`${BACKEND_STORE_PREFIX}${ENGINE_VERSION}:${impl?.id ?? 'none'}`),
       },
       maxFaces,
-      modifiers: this.#modifiers,
+      observers: this.#observers,
       onError: (error) => this.#error(error),
     })
     // GPU context loss (spec §11, §15.5). three.js listens too: it stops drawing while lost and rebuilds its GPU
@@ -615,7 +616,7 @@ export class Engine {
         for (const kind of loader.kinds) this.#loaders.set(kind, loader) // later plugins override (e.g. KTX2-aware images)
       },
       registerSource: (impl) => void this.#sources.unshift(impl), // newest first
-      registerLandmarkModifier: (modifier) => void this.#modifiers.push(modifier),
+      registerTrackingObserver: (observer) => void this.#observers.push(observer),
       registerRenderPass: (impl) => void pendingPasses.push(impl),
       registerEventSource: (impl) => void this.#eventSources.push(impl),
     }
@@ -934,6 +935,8 @@ export class Engine {
   #resetFaces(): void {
     this.#tracking.clear()
     this.#faceEvents.reset(this.#stack)
+    // A new source or a new run (seek back, loop): the layers forget what they kept from earlier frames (spec §12.5).
+    for (const filter of this.#stack) for (const layer of filter.layers) layer.instance.reset?.()
   }
 
   /** Seed of a filter activation (spec §12.5). */
@@ -1297,9 +1300,10 @@ export class Engine {
         `Several filters draw a background (${withBackground.map((f) => f.manifest.id).join(', ')}): only the last one, "${backgroundOwner!.manifest.id}", is shown.`,
       )
     }
-    const add = (instance: LayerInstance, filter: FilterInstance | undefined) => {
-      if (instance.kind === 'morph') this.#morphs.push(instance)
-      else if (instance.kind === 'pass') {
+    const add = (instance: LayerInstance, filter: FilterInstance | undefined, morph?: HostedMorph) => {
+      if (instance.kind === 'morph') {
+        if (morph) this.#morphs.push(morph)
+      } else if (instance.kind === 'pass') {
         const stage = passStage(instance.stage)
         if (stage === 'background' && filter && filter !== backgroundOwner) return
         passes[stage].push(instance)
@@ -1309,7 +1313,7 @@ export class Engine {
         this.#objects.push(instance)
       }
     }
-    for (const filter of enabled) for (const l of filter.layers) add(l.instance, filter)
+    for (const filter of enabled) for (const l of filter.layers) add(l.instance, filter, l.morph)
     for (const p of this.#renderPasses) add(p, undefined)
     // The morphs of the whole stack are drawn once, before the deformations of the `warp` stage (#50).
     if (this.#morphs.length > 0) passes.warp.unshift((this.#morphPass ??= new MorphPass(this.maxFaces, this.#compositor)))

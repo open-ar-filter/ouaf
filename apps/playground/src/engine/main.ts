@@ -19,6 +19,7 @@ import { renderDemos, underBase } from './demos.ts'
 import { createPerfPanel } from './perf-panel.ts'
 import { createSourcePicker, choiceOf, describe, queryOf, type SourceChoice } from './source-picker.ts'
 import { createStackPanel, type Pending } from './stack-panel.ts'
+import { caricaturePlugin } from '@ouaf/caricature'
 import { playgroundPlugin } from './test-plugin.ts'
 
 declare global {
@@ -136,18 +137,15 @@ if (BACKEND === 'measure') {
 const perf = createPerfPanel(throttle, { signals: SIGNALS })
 log.after(perf.element)
 
-/** Counts the tracking results (`window.ouaf.results`), from a landmark modifier: it sees each raw result once. */
+/** Counts the tracking results (`window.ouaf.results`), from a tracking observer: it sees each raw result once. */
 const results = { count: 0, time: -1 }
 const resultsPlugin: OuafPlugin = {
   name: 'playground-results',
   version: '1.0.0',
   setup(api) {
-    api.registerLandmarkModifier({
-      id: 'playground-results',
-      modify(faces) {
-        results.count++
-        results.time = faces.mediaTime
-      },
+    api.registerTrackingObserver((faces) => {
+      results.count++
+      results.time = faces.mediaTime
     })
   },
 }
@@ -156,7 +154,7 @@ const engine = createEngine({
   canvas,
   assetsBaseUrl: new URL('./', document.baseURI).href,
   maxFaces: MAX_FACES,
-  plugins: [playgroundPlugin, resultsPlugin, throttlePlugin(throttle, createDefaultFaceTracker({ liteRt: LITERT, ...(THREADS ? { liteRtThreads: THREADS } : {}) })), ...(SIGNALS ? [perf.signalsPlugin] : [])],
+  plugins: [playgroundPlugin, caricaturePlugin, resultsPlugin, throttlePlugin(throttle, createDefaultFaceTracker({ liteRt: LITERT, ...(THREADS ? { liteRtThreads: THREADS } : {}) })), ...(SIGNALS ? [perf.signalsPlugin] : [])],
   adaptation: ADAPT,
   ...(BACKEND && BACKEND !== 'measure' ? { trackerBackend: BACKEND } : {}),
   ...(SEED === undefined ? {} : { seed: SEED }),

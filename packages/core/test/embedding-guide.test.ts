@@ -121,7 +121,7 @@ describe('samples', () => {
     ].join('\n'))
     // Errors name the sample by its document and line: `docs-embedding.md-253.ts`.
     for (const b of snippets) await writeFile(join(dir, `${b.doc.replace(/\//g, '-')}-${b.line}.ts`), `${b.body}export {}\n`)
-    const paths = Object.fromEntries(['core', 'spec', 'builtins'].map((p) => [`@ouaf/${p}`, [join(root, `packages/${p}/src/index.ts`)]]))
+    const paths = Object.fromEntries(['core', 'spec', 'builtins', 'caricature'].map((p) => [`@ouaf/${p}`, [join(root, `packages/${p}/src/index.ts`)]]))
     await writeFile(join(dir, 'tsconfig.json'), JSON.stringify({
       extends: join(root, 'tsconfig.base.json'),
       compilerOptions: {

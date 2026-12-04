@@ -11,6 +11,7 @@ import { cameraToVideo, estimateFacePoses, FACE_CAMERA_FOV_Y_DEG } from '../src/
 import { FaceShape, SHAPE_STRIDE } from '../src/anchoring/face-shape.ts'
 import { FACE_HOLES } from '../src/anchoring/face-uv.ts'
 import { DrawnAnchors, FaceAnchors } from '../src/engine/anchor-provider.ts'
+import { hostMorph } from '../src/engine/morph-host.ts'
 import { memorySource } from '../src/engine/assets.ts'
 import type { FrameContext, LayerContext, LayerDecl, MorphFace, ObjectLayer } from '../src/engine/layer-type.ts'
 import type { OuafPlugin } from '../src/engine/plugin.ts'
@@ -266,15 +267,18 @@ function morphFrame(faces: FaceFrame): FrameContext {
 
 const morphFace = (faces: FaceFrame, slot: number, mirrored = false): MorphFace => ({ faces, slot, id: slot + 1, mirrored, time: 0, local: new Float32Array(SHAPE_STRIDE) })
 
+/** The built-in layer as the engine runs it, with the common properties of a face morph (`morph-host.ts`). */
+const hosted = (decl: LayerDecl, ctx: LayerContext) => hostMorph(createMorphLayer(decl, ctx), decl, ctx)
+
 describe('morph layer', () => {
   it('adds the region of each anchor, as the field does, and writes its opacity', () => {
     const { ctx } = context({ fade: 0.4 })
-    const layer = createMorphLayer(
+    const layer = hosted(
       { type: 'morph', anchor: ['noseTip', 'chin'], center: [0, -0.1, 0], radius: [0.8, 1, 0.9], offset: [0, 0, 0.4], scale: 1.2, opacity: { param: 'fade' } } as LayerDecl,
       ctx,
     )
-    expect(layer.kind).toBe('morph')
-    expect(layer.stage).toBe('warp')
+    expect(layer.layer.kind).toBe('morph')
+    expect(layer.layer.stage).toBe('warp')
     const faces = faceAt({}, 1)
     layer.update(morphFrame(faces))
     for (const mirrored of [false, true]) {
@@ -289,12 +293,12 @@ describe('morph layer', () => {
       addRegionMorph(expected, morphAnchor('chin'), mirrored, values)
       expect(out).toEqual(expected)
     }
-    layer.dispose()
+    layer.layer.dispose()
   })
 
   it('defaults to a region of radius 1 on head, moving nothing', () => {
     const { ctx } = context()
-    const layer = createMorphLayer({ type: 'morph' } as LayerDecl, ctx)
+    const layer = hosted({ type: 'morph' } as LayerDecl, ctx)
     const faces = faceAt({})
     layer.update(morphFrame(faces))
     const out = new Float32Array(SHAPE_STRIDE)
@@ -304,7 +308,7 @@ describe('morph layer', () => {
 
   it('evaluates its bindings per face', () => {
     const { ctx } = context()
-    const layer = createMorphLayer(
+    const layer = hosted(
       { type: 'morph', anchor: 'noseTip', offset: [0, 0, 0.5], opacity: { bind: 'face.slot', range: [1, 2], to: [0.2, 0.6] }, radius: { bind: 'face.slot', range: [1, 2], to: [1, 2] } } as unknown as LayerDecl,
       ctx,
     )
@@ -326,7 +330,7 @@ describe('morph layer', () => {
     const faces = faceAt({}, 2)
     const run = (decl: Record<string, unknown>, params: Record<string, unknown> = {}) => {
       const { ctx } = context(params)
-      const layer = createMorphLayer({ type: 'morph', anchor: 'noseTip', offset: [0, 0, 0.5], ...decl } as LayerDecl, ctx)
+      const layer = hosted({ type: 'morph', anchor: 'noseTip', offset: [0, 0, 0.5], ...decl } as LayerDecl, ctx)
       layer.update(morphFrame(faces))
       return [0, 1].map((slot) => layer.displace(morphFace(faces, slot), new Float32Array(SHAPE_STRIDE), Float64Array.of(1)))
     }
@@ -339,14 +343,14 @@ describe('morph layer', () => {
     expect(run({ radius: { param: 'r' } }, { r: 0 })).toEqual([false, false])
     // Beyond the tracked faces of the frame: nothing.
     const { ctx } = context()
-    const layer = createMorphLayer({ type: 'morph' } as LayerDecl, ctx)
+    const layer = hosted({ type: 'morph' } as LayerDecl, ctx)
     layer.update(morphFrame(faceAt({}, 1)))
     expect(layer.displace(morphFace(faces, 1), new Float32Array(SHAPE_STRIDE), Float64Array.of(1))).toBe(false)
   })
 
   it('warns once for an anchor that is not on the face mesh, and places no region there', () => {
     const { ctx, warnings } = context()
-    const layer = createMorphLayer({ type: 'morph', id: 'snout', anchor: ['leftShoulder'], offset: [0, 0, 0.5] } as unknown as LayerDecl, ctx)
+    const layer = hosted({ type: 'morph', id: 'snout', anchor: ['leftShoulder'], offset: [0, 0, 0.5] } as unknown as LayerDecl, ctx)
     expect(warnings).toEqual(['test: layer "snout".anchor "leftShoulder" is not a face anchor of the face mesh: no region is placed on it.'])
     const faces = faceAt({})
     layer.update(morphFrame(faces))
@@ -355,7 +359,7 @@ describe('morph layer', () => {
 
   it('does not allocate per frame', () => {
     const { ctx } = context({ amount: 0.5 })
-    const layer = createMorphLayer(
+    const layer = hosted(
       { type: 'morph', anchor: ['noseTip', 'forehead'], center: [0, -0.3, 0], radius: 1.1, offset: [0, -0.05, 0.55], scale: [1.3, 1, 1], opacity: { param: 'amount' } } as LayerDecl,
       ctx,
     )
