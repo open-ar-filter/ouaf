@@ -117,8 +117,12 @@ gate stays: render scale ≥ 0.85 with tracking ≥ 14 Hz.
 
 - The maintainer's visual gate (amendment A8): does the snout read as one, front, three-quarter and profile?
   `/engine.html?source=pesquet-closeup&filter=/filters/fixtures/morph-snout/` (add `&mesh` for the wireframe), and
-  `pesquet-talk`, `pesquet-turn`.
+  `pesquet-talk`, `pesquet-turn`. The clips of `test-media/faces/` add what these lack (open them with the source
+  picker's video file entry): `selfie-bali.mp4` has a blink at 1.5 s and a three-quarter view, `selfie-lowres.mp4` a
+  frontal face with the mouth open, at 352 × 640. `webcam-ladakhi.mp4` (a small face) and `backlit.mp4` (a
+  silhouette) track but show little of a morph. A sharp frontal clip is still missing from the set.
 - The Redmi measurements above.
-- `ouaf preview` of a morph fixture on `faces/profile.jpg` and `faces/three-quarter.jpg`, a two-export determinism
-  test, and reference screenshots: they come with the `morph` layer of the format (PR 3), since the fixtures use a
-  playground plugin.
+- `ouaf preview` of a morph fixture on `faces/three-quarter.jpg`, a two-export determinism test, and reference
+  screenshots: they come with the `morph` layer of the format (PR 3), since the fixtures use a playground plugin.
+  The proposal also named `faces/profile.jpg`: the tracker finds no face on it (`faces: 0` in
+  `test-media/faces/all.json`), so the profile case stays on `pesquet-closeup`.
