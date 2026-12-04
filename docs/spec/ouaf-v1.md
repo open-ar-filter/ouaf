@@ -297,10 +297,10 @@ Normative behavior:
   for a vertex at neutral position *C* and an anchor at neutral position *A*, *q* = (*C* − *A* − `center`) / `radius`,
   component by component, and its weight is *w* = (1 − |*q*|²)² inside the region, 0 outside, the falloff of `warp`,
   so the edge is smooth. Weights do not change with expressions: the region does not slide when the mouth opens. The
-  vertex moves by `opacity` · *w* · (`offset` + (`scale` − 1) ⊙ (*L* − *A*′ − `center`)), where *L* is the vertex's
-  **live** position in the head frame and *A*′ the anchor's (the mean of its landmarks, Appendix D; for `head`, *A*):
-  the person's own shape and expression are scaled, so an enlarged eye still closes and an enlarged mouth opens
-  wider. `offset` (−1 to 1 per component, *bindable*) is the move at the centre, in the anchor frame (5.1: as seen
+  vertex moves by `opacity` · *w* · (`offset` + (`scale` − 1) ⊙ (*C* − *A* − `center`)): the scale, like the weight,
+  reads the neutral face, so the move of a vertex depends neither on the person nor on the expression, and a filter
+  gives the same change of shape on every face and every frame. The image redrawn is the person's: an enlarged eye
+  still blinks and an enlarged mouth still speaks, moved as the neutral eye and mouth are. `offset` (−1 to 1 per component, *bindable*) is the move at the centre, in the anchor frame (5.1: as seen
   on screen, +z towards the camera); `scale` (0.5 to 2, a number or `[x, y, z]`, *bindable*) scales the face around
   the centre. `opacity` fades the whole move: 0 is the person's face, 1 the full morph; it is what animates a
   transformation. `visible: false` removes it. Rules:
