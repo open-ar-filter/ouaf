@@ -12,6 +12,9 @@
  *   with the same camera. Screen-anchored objects (`anchor: "screen"`) sit on a plane in front of the faces
  *   (`AnchorProvider.screen`).
  *
+ * A third kind, **morph** layers (`MorphLayer`, #50), draws nothing itself: each adds a displacement of the face mesh,
+ * and the engine redraws the image once on the summed result, at the start of the `warp` stage.
+ *
  * Instances are updated once per rendered frame (`update`), after tracking and params, before rendering. They must not
  * allocate in `update`/`render` in the steady state.
  */
@@ -181,6 +184,50 @@ export interface ObjectLayer extends LayerInstanceBase {
   readonly placements?: readonly ObjectPlacement[]
 }
 
+/** One drawn face, as a morph layer sees it (`MorphLayer.displace`). Valid during the call only; never retain it. */
+export interface MorphFace {
+  /** The faces of the displayed frame (smoothed, predicted): landmarks, pose matrices, blendshapes. */
+  readonly faces: Readonly<FaceFrame>
+  /** The face's slot in `faces`. */
+  readonly slot: number
+  /** Its stable id (spec §5.4). */
+  readonly id: number
+  /** The image is displayed mirrored: the head frame's +x is then the person's right. */
+  readonly mirrored: boolean
+  /** Time of the frame in seconds (`FrameContext.time`). */
+  readonly time: number
+  /**
+   * The 468 vertices of the face mesh in the face's head frame (spec §5.1): 468 × 3 floats, face units, axes as seen
+   * on screen, pose removed. Computed by the engine the first time a layer reads it in a frame.
+   */
+  readonly local: Readonly<Float32Array>
+}
+
+/**
+ * A layer that moves the face (#50): it adds a displacement of the vertices of the tracked face mesh, and the engine
+ * redraws the image on the moved mesh. The tracked face itself never changes.
+ *
+ * Experimental: the hook is being built (#50). In this version the displacement moves the image only; anchors,
+ * occlusion and masks still follow the tracked face.
+ */
+export interface MorphLayer extends LayerInstanceBase {
+  readonly kind: 'morph'
+  readonly stage: 'warp'
+  /**
+   * Writes the layer's displacement of each vertex of the face mesh for one face into `out` (468 × 3 floats, zeroed
+   * by the engine): face units, in the head frame as seen on screen (+x right, +y up, +z towards the camera), and the
+   * layer's opacity for that face into `opacity[0]` (1 when not written). Returns false for a face the layer does not
+   * apply to (`faces`, `visible: false`): `out` is then ignored.
+   *
+   * The engine multiplies the displacement by the opacity (limited to 0–1), drops the components that are not finite,
+   * adds the result to the other layers' and limits the sum.
+   *
+   * Called once per rendered frame and face, after `update`. Must not allocate, and must give the same result for
+   * the same sequence of frames (spec §12.5): no clock, no unseeded random.
+   */
+  displace(face: MorphFace, out: Float32Array, opacity: Float64Array): boolean
+}
+
 /** One instance of an object layer on its anchor (`ObjectLayer.placements`). */
 export interface ObjectPlacement {
   /**
@@ -196,8 +243,8 @@ export interface ObjectPlacement {
   z: number
 }
 
-/** One layer of a filter, created by a `LayerTypeImpl`: a full-screen pass or a three.js object. */
-export type LayerInstance = PassLayer | ObjectLayer
+/** One layer of a filter, created by a `LayerTypeImpl`: a full-screen pass, a three.js object or a face morph. */
+export type LayerInstance = PassLayer | ObjectLayer | MorphLayer
 
 /** Implementation of a layer type, registered by a plugin (`PluginApi.registerLayerType`). */
 export interface LayerTypeImpl {

@@ -43,7 +43,9 @@ import { checkEncodingOptions, type VideoEncodingOptions } from './frame-encoder
 import { IncompatibleSourceError, OuafError, disposedError, type OuafWarningCode } from './errors.ts'
 import type { GpuFences } from './gpu-watchdog.ts'
 import { FilterInstance, bindingParams, createHandle, loadFilter, type FilterHandle, type FilterLoadEnv } from './filter.ts'
-import type { FrameContext, LayerContext, LayerInstance, LayerTypeImpl, ObjectLayer, PassLayer } from './layer-type.ts'
+import type { FrameContext, LayerContext, LayerInstance, LayerTypeImpl, MorphFace, MorphLayer, ObjectLayer, PassLayer } from './layer-type.ts'
+import { FaceShape, SHAPE_STRIDE } from '../anchoring/face-shape.ts'
+import { MorphPass } from '../layers/morph/pass.ts'
 import { FaceBindingData } from '../bindings/index.ts'
 import { ParamStore } from '../params/index.ts'
 import { Adaptation } from './adaptation.ts'
@@ -376,6 +378,13 @@ export class Engine {
   /** What the source loops use of the engine (`feeds.ts`). */
   #feedHost: FeedHost
   #passes: { [S in 'background' | 'face' | 'warp' | 'color']: PassLayer[] } = { background: [], face: [], warp: [], color: [] }
+  /** The morph layers of the enabled filters (#50), the shape they sum into, and the pass that draws it. */
+  #morphs: MorphLayer[] = []
+  #shape: FaceShape
+  #morphPass: MorphPass | undefined
+  #morphScratch = new Float32Array(SHAPE_STRIDE)
+  #morphOpacity = new Float64Array(1)
+  #morphFace: MorphFaceState
   #objects: ObjectLayer[] = []
   #frame: { -readonly [K in keyof FrameContext]: FrameContext[K] }
   /** What scripts read their `frame.faces` from (spec §12.4). */
@@ -423,6 +432,8 @@ export class Engine {
     })
     this.#anchors = new FaceAnchors(createFaceFrame(1), this.#compositor.camera)
     this.#faceEvents = new FaceEvents(maxFaces, this.#bindingData)
+    this.#shape = new FaceShape(maxFaces)
+    this.#morphFace = new MorphFaceState(this.#shape, this.#drawnFaces)
     for (const loader of CORE_LOADERS) for (const kind of loader.kinds) this.#loaders.set(kind, loader)
 
     for (const plugin of options.builtins === false ? [] : builtinPlugins()) this.use(plugin)
@@ -851,6 +862,8 @@ export class Engine {
     this.#handles.clear()
     for (const p of this.#renderPasses) p.dispose()
     this.#renderPasses = []
+    this.#morphs.length = 0
+    this.#morphPass?.dispose()
     this.#objects.length = 0
     for (const key of ['background', 'face', 'warp', 'color'] as const) this.#passes[key].length = 0
     this.#tracking.dispose()
@@ -1064,6 +1077,7 @@ export class Engine {
       for (let l = 0; l < layers.length; l++) layers[l]!.instance.update(frame)
     }
     for (let i = 0; i < this.#renderPasses.length; i++) this.#renderPasses[i]!.update(frame)
+    if (this.#morphs.length > 0) this.#sumMorphs(frame)
 
     if (this.#gpu.lost) return
     this.#gpu.markDraws(start)
@@ -1174,6 +1188,35 @@ export class Engine {
   readonly #idOf = (slot: number): number => (slot < 0 ? 0 : this.#anchors.id(slot))
   #drawnFaces: FaceFrame = createFaceFrame(1)
 
+  /**
+   * Sums the displacements of the stack's morph layers for each face of the frame (#50), and hands the result to the
+   * morph pass, which redraws the image on the morphed faces at the start of the `warp` stage.
+   */
+  #sumMorphs(frame: FrameContext): void {
+    const shape = this.#shape
+    const morphs = this.#morphs
+    const scratch = this.#morphScratch
+    const opacity = this.#morphOpacity
+    const face = this.#morphFace
+    shape.begin(frame.faces, frame.mirrored)
+    face.faces = frame.faces
+    face.mirrored = frame.mirrored
+    face.time = frame.time
+    const count = Math.min(frame.faces.count, this.maxFaces)
+    for (let slot = 0; slot < count; slot++) {
+      if (!shape.usable(slot)) continue
+      face.slot = slot
+      face.id = this.#anchors.id(slot)
+      for (let m = 0; m < morphs.length; m++) {
+        scratch.fill(0)
+        opacity[0] = 1
+        if (morphs[m]!.displace(face, scratch, opacity)) shape.add(slot, scratch, opacity)
+      }
+      shape.finish(slot)
+    }
+    this.#morphPass?.setFrame(shape, frame)
+  }
+
   /** Starts the script of a filter just added to the stack (spec §12): a new sandbox and a new seed. */
   #startScript(filter: FilterInstance): void {
     startScript(filter, this.#scriptEnv, this.#frame.time)
@@ -1204,6 +1247,7 @@ export class Engine {
     for (const key of ['background', 'face', 'warp', 'color'] as const) passes[key].length = 0
     for (const o of this.#objects) o.object.removeFromParent()
     this.#objects.length = 0
+    this.#morphs.length = 0
     this.#heavy.reset()
     // Face filters are hidden while the governor says the device tracks too slowly (spec §16.3), new ones included.
     const hidden = this.#adaptation.hidden
@@ -1220,7 +1264,8 @@ export class Engine {
       )
     }
     const add = (instance: LayerInstance, filter: FilterInstance | undefined) => {
-      if (instance.kind === 'pass') {
+      if (instance.kind === 'morph') this.#morphs.push(instance)
+      else if (instance.kind === 'pass') {
         const stage = passStage(instance.stage)
         if (stage === 'background' && filter && filter !== backgroundOwner) return
         passes[stage].push(instance)
@@ -1232,6 +1277,8 @@ export class Engine {
     }
     for (const filter of enabled) for (const l of filter.layers) add(l.instance, filter)
     for (const p of this.#renderPasses) add(p, undefined)
+    // The morphs of the whole stack are drawn once, before the deformations of the `warp` stage (#50).
+    if (this.#morphs.length > 0) passes.warp.unshift((this.#morphPass ??= new MorphPass(this.maxFaces, this.#compositor)))
     this.#compositor.drawOrder.setLayers(this.#objects)
   }
 
@@ -1293,6 +1340,25 @@ export function createEngine(options: EngineOptions): Engine {
 }
 
 export { memorySource, urlSource }
+
+/** The face handed to morph layers (`MorphFace`): one object, rewritten for each face. */
+class MorphFaceState implements MorphFace {
+  faces: Readonly<FaceFrame>
+  slot = 0
+  id = 0
+  mirrored = false
+  time = 0
+  #shape: FaceShape
+
+  constructor(shape: FaceShape, faces: Readonly<FaceFrame>) {
+    this.#shape = shape
+    this.faces = faces
+  }
+
+  get local(): Readonly<Float32Array> {
+    return this.#shape.local(this.slot)
+  }
+}
 
 function passStage(stage: Stage): 'background' | 'face' | 'warp' | 'color' {
   if (stage === 'background' || stage === 'face' || stage === 'warp' || stage === 'color') return stage

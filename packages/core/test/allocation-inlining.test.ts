@@ -12,6 +12,9 @@ import { AMOUNT_COUNT, writeGradeUniforms } from '../src/layers/color/grade.ts'
 import { OCCLUDER_VERTICES, writeHeadOccluder } from '../src/layers/model/occluder.ts'
 import { ShaderFaceInputs } from '../src/layers/shader/inputs.ts'
 import { WarpPacker } from '../src/layers/warp/warp-math.ts'
+import { FaceShape, SHAPE_STRIDE } from '../src/anchoring/face-shape.ts'
+import { MORPH_VALUES, addRegionMorph, morphAnchor } from '../src/layers/morph/field.ts'
+import { MorphGeometry } from '../src/layers/morph/geometry.ts'
 import { BLENDSHAPES_STRIDE, blendshapeIndex, createFaceFrame } from '../src/face.ts'
 import { ExpressionEventDetector } from '../src/expressions/detector.ts'
 import { FaceBindingData } from '../src/bindings/face-data.ts'
@@ -26,7 +29,7 @@ import { createSignals, readExpressionSignals } from '../src/expressions/signals
 import { estimateFacePose, estimateFacePoses } from '../src/anchoring/face-pose.ts'
 import { type BindingEnv } from '../src/bindings/types.ts'
 import { bytesPerCall, limitInlining } from './allocation.ts'
-import { writeSyntheticFace } from './synthetic-face.ts'
+import { writeSyntheticFace, writeSyntheticMesh } from './synthetic-face.ts'
 
 limitInlining()
 
@@ -117,6 +120,31 @@ describe('allocation with small-function inlining only', () => {
     const mask = new Float32Array(MASK_VERTICES * 2)
     expect(bytesPerCall(() => writeFaceMask(faces, 1, 0, true, projection, mask))).toBeLessThan(1)
   })
+
+  it('face morphs: shape, region field, geometry (#50)', () => {
+    const faces = createFaceFrame(1)
+    faces.count = 1
+    writeSyntheticMesh(faces, 0, { yaw: 25, t: [4, 2, -50] })
+    estimateFacePoses(faces)
+    const projection = objectsCamera(1280, 720, 720, 1280).projectionMatrix.elements
+    const shape = new FaceShape(1)
+    const geometry = new MorphGeometry()
+    const scratch = new Float32Array(SHAPE_STRIDE)
+    const nose = morphAnchor('noseTip')
+    const values = new Float64Array(MORPH_VALUES)
+    values.set([0, -0.3, 0, 1.1, 1.1, 1.1, 0, -0.05, 0.55, 1.3, 1, 1])
+    const opacity = Float64Array.of(0.7)
+    const frame = () => {
+      shape.begin(faces, true)
+      if (!shape.usable(0)) return
+      scratch.fill(0)
+      addRegionMorph(scratch, nose, true, values, shape.local(0))
+      shape.add(0, scratch, opacity)
+      if (shape.finish(0)) geometry.pack(shape.tracked(0), shape.drawn(0), shape.head(0), projection, 720, 1280)
+    }
+    expect(bytesPerCall(frame, { warmup: 3_000, calls: 1_000 })).toBeLessThan(1)
+    expect(geometry.indexCount).toBeGreaterThan(0)
+  }, 60_000)
 
   it('bindings: face data readers', () => {
     const faces = twoFaces()

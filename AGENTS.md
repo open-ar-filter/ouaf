@@ -43,6 +43,7 @@ npm run test:browser   # Playwright (starts `npm run dev` itself; all of e2e/ bu
 npm run test:browser:coverage  # same with V8 coverage (page and workers) → coverage-browser/index.html; fails below 80 % on the browser-only modules
 npm run test:security  # malicious filters (filters/evil/) on Chromium, Firefox, WebKit; Linux: xvfb-run -a …
 npm run dev            # playground on https://localhost:5173 (self-signed); /engine.html?source=<clip>&filter=/filters/<id>/ (reloads on save)
+                       # add &mesh to draw the morphed face meshes as wireframes (#50)
                        # /bench.html: mean and p95 time per frame of each demo and stack (filters/bench.json), JSON export
 npx ouaf validate <folder|file.ouaf> [--json]   # check a filter; exit 0 valid, 1 invalid, 2 usage error
 npx ouaf pack <folder> [-o out.ouaf]   # filter.ts/filter.js + assets/ → .ouaf (spec §3.1); same exit codes
