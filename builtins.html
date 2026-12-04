@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta http-equiv="Content-Security-Policy" content="connect-src 'self' ws: wss:" />
+    <title>Ouaf built-ins</title>
+    <style>:root{font-family:system-ui,sans-serif}body{max-width:960px;margin:0;padding:16px}section{margin:24px 0}textarea,input[type=text]{font:inherit;box-sizing:border-box;width:100%;padding:6px}select,button{font:inherit;padding:6px 12px}.font-row{border-bottom:1px solid color-mix(in srgb, currentColor 15%, transparent);grid-template-columns:12em 1fr;align-items:baseline;gap:12px;padding:6px 0;display:grid}.font-row .name{opacity:.7;font-size:12px}.font-row .sample{overflow-wrap:anywhere;font-size:28px}.controls{flex-wrap:wrap;align-items:center;gap:12px;margin:8px 0;display:flex}canvas{max-width:100%;display:block}#lut-canvas{touch-action:none;background:#000;width:100%;max-width:640px}video{opacity:0;pointer-events:none;width:2px;height:2px;position:fixed;top:0;left:0}.lut-buttons{flex-wrap:wrap;gap:8px;display:flex}.lut-buttons button[aria-pressed=true]{outline:2px solid}</style>
+    <script type="module" crossorigin src="/ouaf/assets/builtins-dNHHK2P0.js"></script>
+    <link rel="modulepreload" crossorigin href="/ouaf/assets/pass-aYQhCRBV.js">
+    <link rel="modulepreload" crossorigin href="/ouaf/assets/internal-D8josrNg.js">
+  </head>
+  <body>
+    <h1>Ouaf built-ins</h1>
+    <p>Built-in resources of <code>@ouaf/builtins</code> (#65), loaded lazily from <code>/builtins/</code>.</p>
+
+    <section>
+      <h2>Fonts</h2>
+      <input id="font-text" type="text" />
+      <div id="fonts"></div>
+    </section>
+
+    <section>
+      <h2>LUTs</h2>
+      <div class="controls">
+        <label>Source <select id="lut-source"></select></label>
+        <button id="camera" type="button">Camera</button>
+      </div>
+      <div class="lut-buttons" id="luts"></div>
+      <p>Drag on the image to move the split (left: original, right: graded).</p>
+      <canvas id="lut-canvas"></canvas>
+      <video id="video" muted playsinline loop></video>
+    </section>
+
+  </body>
+</html>

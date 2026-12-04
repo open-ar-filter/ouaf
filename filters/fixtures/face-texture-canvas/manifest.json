@@ -1,0 +1,17 @@
+{
+  "ouaf": "1",
+  "id": "face-texture-canvas",
+  "name": "Canvas face texture (faceTexture fixture)",
+  "version": "1.0.0",
+  "license": "CC0-1.0",
+  "description": "faceTexture fixture: the script draws green over blue in a canvas that is not displayed: checks the canvas source, its orientation, and that its screen anchor stays empty.",
+  "requires": { "face": true },
+  "layers": [
+    { "id": "paint", "type": "canvas", "width": 64, "height": 64, "fps": 0, "display": false, "anchor": "screen", "offset": [0, 0.35, 0], "size": 0.2 },
+    { "type": "faceTexture", "src": { "canvas": "paint" } }
+  ],
+  "script": {
+    "entry": "script.js",
+    "draw": ["paint"]
+  }
+}

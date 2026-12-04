@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Face paint on the Ouaf UV template (docs/spec/face-uv-template.svg): a butterfly over the eyes, its body on the
+       nose bridge (512, 410), upper wings up to the brows and temples, lower wings on the cheeks. -->
+  <defs>
+    <radialGradient id="upper" cx="0.85" cy="0.85" r="0.95">
+      <stop offset="0" stop-color="#ffd23f"/>
+      <stop offset="0.35" stop-color="#ff4fa3"/>
+      <stop offset="1" stop-color="#7b2ff7"/>
+    </radialGradient>
+    <radialGradient id="lower" cx="0.9" cy="0.1" r="1">
+      <stop offset="0" stop-color="#ff9f1c"/>
+      <stop offset="0.5" stop-color="#ff4fa3"/>
+      <stop offset="1" stop-color="#5a189a"/>
+    </radialGradient>
+    <g id="wings">
+      <path d="M500 405 C 430 250 260 150 150 190 C 60 225 80 360 150 420 C 240 490 400 470 500 430 Z" fill="url(#upper)"/>
+      <path d="M500 440 C 420 470 300 500 250 580 C 210 650 290 700 360 650 C 430 600 480 520 500 455 Z" fill="url(#lower)"/>
+      <g fill="none" stroke="#3c096c" stroke-width="10" stroke-linejoin="round" opacity="0.9">
+        <path d="M500 405 C 430 250 260 150 150 190 C 60 225 80 360 150 420 C 240 490 400 470 500 430 Z"/>
+        <path d="M500 440 C 420 470 300 500 250 580 C 210 650 290 700 360 650 C 430 600 480 520 500 455 Z"/>
+      </g>
+      <g fill="#ffffff" opacity="0.85">
+        <circle cx="180" cy="250" r="16"/>
+        <circle cx="140" cy="320" r="11"/>
+        <circle cx="230" cy="215" r="9"/>
+        <circle cx="290" cy="610" r="13"/>
+        <circle cx="330" cy="650" r="8"/>
+      </g>
+    </g>
+  </defs>
+  <use href="#wings"/>
+  <use href="#wings" transform="translate(1024 0) scale(-1 1)"/>
+  <path d="M512 330 C 528 380 528 470 512 520 C 496 470 496 380 512 330 Z" fill="#3c096c"/>
+</svg>
