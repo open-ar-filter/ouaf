@@ -85,7 +85,8 @@ function context(assets: Record<string, unknown>, maxFaces = 3): LayerContext {
 type Frame = { -readonly [K in keyof FrameContext]: FrameContext[K] }
 
 function frameOf(faces: FaceFrame, ids: number[], time = 0, mirrored = false): Frame {
-  return { time, now: time * 1000, dt: 33, faces, anchors: fakeAnchors(ids), width: 720, height: 1280, mirrored }
+  const anchors = fakeAnchors(ids)
+  return { time, now: time * 1000, dt: 33, faces, anchors, trackedAnchors: anchors, drawnFaces: faces, drawnMesh: () => undefined, width: 720, height: 1280, mirrored }
 }
 
 type FaceMesh = Mesh<BufferGeometry, StickerMaterial>

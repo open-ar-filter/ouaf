@@ -262,7 +262,8 @@ describe('color layer', () => {
 
   const frame = (count: number, time = 0): FrameContext => {
     faces.count = count
-    return { time, now: time * 1000, dt: 16, faces, anchors: {} as FrameContext['anchors'], width: 1280, height: 720, mirrored: false }
+    const anchors = {} as FrameContext['anchors']
+    return { time, now: time * 1000, dt: 16, faces, anchors, trackedAnchors: anchors, drawnFaces: faces, drawnMesh: () => undefined, width: 1280, height: 720, mirrored: false }
   }
 
   it('is the color plugin, which owns the lut loader', () => {

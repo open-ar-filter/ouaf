@@ -156,8 +156,8 @@ tracker; each v1 layer type is added there as its own plugin. Built-in plugins a
   render(pass) }`. `render` reads `pass.input` (texture of the image so far) and draws into `pass.output` with
   `pass.drawFullscreen(material)` (vertex shader: `FULLSCREEN_VERTEX`, `vUv` in [0, 1]). `active = false` skips the
   pass (and its full-screen copy) for the frame.
-- **morph** (#50, experimental): `{ kind: 'morph', stage: 'warp', update(frame), displace(face, out, opacity) }`:
-  see [Face morphs](#face-morphs-50).
+- **morph** (#50; experimental for plugins until PR 4): `{ kind: 'morph', stage: 'warp', update(frame),
+  displace(face, out, opacity) }`: see [Face morphs](#face-morphs-50).
 - **object** (`objects`, `overlay` stages): `{ kind: 'object', stage, object, update(frame) }`. `object` is a three.js
   root added to the shared scene; the layer positions its children in `update` (one per face when `faces` selects
   several) and toggles their visibility. It may list its instances' `placements` (object, anchor, face id, offset
@@ -183,7 +183,8 @@ and changes nothing; an initial file (`addFilter(src, { params })`) that fails r
 
 `ctx` (`LayerContext`) gives the WebGL renderer, the objects camera, the preloaded assets, the params (read-only:
 resolve a parameter once with `ctx.params.indexOf`, read its animated value each frame with `numberAt`) and `maxFaces`. `frame` (`FrameContext`, valid during the call only) gives `time`, `now`, `dt`, the latest `faces`
-(`FaceFrame`), `anchors`, the render size and `mirrored`. `update` and `render` must not allocate in the steady state.
+(`FaceFrame`, the tracked faces), `anchors` (the faces as drawn, spec §5.5), `trackedAnchors`, `drawnFaces` and
+`drawnMesh(face)`, the render size and `mirrored`. `update` and `render` must not allocate in the steady state.
 
 Fractional numbers are the usual trap (#149, #159): V8 boxes one (a 16-byte heap number) when it passes it to, or
 returns it from, a call it does not inline, which depends on the caller's size and on compilation order; when a
@@ -196,11 +197,19 @@ functions inlined (`allocation-inlining.test.ts`), which catches a boxing call w
 ## Face morphs (#50)
 
 A third kind of layer instance, `MorphLayer`, moves the face instead of drawing: `displace(face, out, opacity)` writes
-a displacement of the 468 vertices of the face mesh, in face units in the head frame. Every frame, after the layers'
-`update`, the engine sums the morph layers of the whole stack per face into a `FaceShape` (tracked positions, summed
-and limited field, drawn positions), and one pass, `MorphPass`, first in the `warp` stage, redraws the image on the
-moved meshes. The tracked face is never changed. Design, measurements and what is still to come (the `morph` layer of
-the format, anchors and occlusion on the drawn face, the plugin hook): [`face-morph.md`](face-morph.md).
+a displacement of the 468 vertices of the face mesh, in face units in the head frame. The built-in `morph` layer type
+(`layers/morph/layer.ts`) is one. Every frame, **before** the other layers' `update`, the engine updates the morph
+layers of the whole stack and sums them per face into a `FaceShape` (tracked positions, summed and limited field,
+drawn positions), and one pass, `MorphPass`, first in the `warp` stage, redraws the image on the moved meshes.
+
+The tracked face is never changed. The faces as drawn (spec §5.5) come from the same shape and are what the other
+layers get: `frame.anchors` is a `DrawnAnchors` (each anchor translated by the mean move of its landmarks, `head`
+never), `frame.drawnFaces` a copy of the faces with the landmarks moved (`FaceShape.writeLandmarks`: the projection of
+the drawn mesh, irises with their eye), `frame.drawnMesh(face)` the drawn vertices. Objects, `warp` centres, the head
+occluder, `region: "face"`, `post` shaders and scripts' `anchors` and `landmarks` read them; the `face` stage
+(`faceTexture`, `face` shaders, through `frame.trackedAnchors` and `frame.faces`), events, pair contacts, bindings and
+scripts' `pose`, `blendshapes` and `trackedLandmarks` read the tracked face. Design and measurements:
+[`face-morph.md`](face-morph.md).
 
 ## Stages and compositing (spec §7)
 

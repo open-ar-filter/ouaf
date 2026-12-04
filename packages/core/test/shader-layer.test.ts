@@ -258,7 +258,7 @@ describe('shader layer', () => {
       warn: (m: string) => void options.warnings?.push(m),
     } satisfies LayerContext
     const layer = (await createShaderLayer({ type: 'shader', src: 'assets/fx.frag', ...decl } as LayerDecl, ctx)) as PassLayer
-    const frame: FrameContext = { time: 1.5, now: 0, dt: 20, faces, anchors, width: 1280, height: 720, mirrored: false }
+    const frame: FrameContext = { time: 1.5, now: 0, dt: 20, faces, anchors, trackedAnchors: anchors, drawnFaces: faces, drawnMesh: () => undefined, width: 1280, height: 720, mirrored: false }
     return { layer, frame, faces }
   }
 

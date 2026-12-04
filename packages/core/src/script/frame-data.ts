@@ -12,7 +12,11 @@ import type { VideoToClip } from '../viewport.ts'
 import type { WireFace } from './runtime.ts'
 
 export interface FrameDataSource {
+  /** The faces as drawn (spec §5.5): `landmarks`. */
   readonly faces: Readonly<FaceFrame>
+  /** The tracked faces: `trackedLandmarks`, `blendshapes`. */
+  readonly trackedFaces: Readonly<FaceFrame>
+  /** The anchors of the faces as drawn: `anchors`. */
   readonly anchors: AnchorProvider
   readonly bindingData: FaceBindingData
   /** Camera of the objects stage (anchors are projected with it). */
@@ -85,8 +89,8 @@ export class FrameDataBuilder {
       }
       if (this.#anchors) this.#projectAnchors(src, i, face.anchors!)
       if (this.#landmarks) landmarksToDisplay(src.faces, i, src.videoToClip, face.landmarks)
-      // The face as tracked (spec §5.5). No morph is drawn yet (#50), so the drawn face is the tracked one.
-      if (this.#trackedLandmarks) landmarksToDisplay(src.faces, i, src.videoToClip, face.trackedLandmarks)
+      // The face as tracked (spec §5.5), the same slot: morphs change positions, never which faces there are.
+      if (this.#trackedLandmarks) landmarksToDisplay(src.trackedFaces, i, src.videoToClip, face.trackedLandmarks)
       faces[n++] = face
     }
     // The length changes only when the number of faces does.
@@ -111,7 +115,7 @@ export class FrameDataBuilder {
   #copyScores(src: FrameDataSource, n: number): Float32Array {
     const stride = BLENDSHAPE_NAMES.length
     const scores = (this.#scores[n] ??= new Float32Array(n * stride))
-    const from = src.faces.blendshapes
+    const from = src.trackedFaces.blendshapes
     const faces = this.#out.faces
     for (let k = 0; k < n; k++) {
       const o = faces[k]!.index * stride

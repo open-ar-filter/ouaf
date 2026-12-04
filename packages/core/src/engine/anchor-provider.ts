@@ -10,7 +10,8 @@
 import { Matrix4, type PerspectiveCamera } from 'three'
 import { CANONICAL_ANCHOR_ORIGINS, CANONICAL_EYE_DISTANCE, computeAnchorMatrix, type FaceAnchor } from '../anchoring/anchor-matrix.ts'
 import { FACE_CAMERA_FOV_Y_DEG } from '../anchoring/face-pose.ts'
-import type { AnchorFollow } from '../anchors.ts'
+import { LANDMARK_ANCHORS, type AnchorFollow, type LandmarkAnchor } from '../anchors.ts'
+import type { FaceShape } from '../anchoring/face-shape.ts'
 import type { FaceFrame } from '../face.ts'
 
 /** The face unit in cm: the distance between the eye centres of the canonical face (spec §5.1). */
@@ -76,5 +77,42 @@ export class FaceAnchors implements AnchorProvider {
 
   id(face: number): number {
     return face >= 0 && face < this.#faces.count ? (this.#ids[face] ?? 0) : 0
+  }
+}
+
+/**
+ * The anchors of the faces as drawn (spec §5.5): those of `tracked`, each moved by the mean move of its landmarks
+ * under the stack's morphs (`FaceShape.anchorMove`). An anchor is only translated: its orientation and unit stay the
+ * head's. `head` never moves (it is the pose), nor do anchors without landmarks (plugins'). Without a morph, the same
+ * matrices as `tracked`.
+ */
+export class DrawnAnchors implements AnchorProvider {
+  #tracked: AnchorProvider
+  #shape: FaceShape
+  #move = new Float64Array(3)
+
+  constructor(tracked: AnchorProvider, shape: FaceShape) {
+    this.#tracked = tracked
+    this.#shape = shape
+  }
+
+  face(face: number, anchor: string, follow: AnchorFollow | 'auto', out: Matrix4): boolean {
+    if (!this.#tracked.face(face, anchor, follow, out)) return false
+    if (anchor === 'head' || !Object.hasOwn(LANDMARK_ANCHORS, anchor) || !this.#shape.morphed(face)) return true
+    const move = this.#move
+    this.#shape.anchorMove(face, LANDMARK_ANCHORS[anchor as LandmarkAnchor], move)
+    const e = out.elements
+    e[12] = e[12]! + move[0]!
+    e[13] = e[13]! + move[1]!
+    e[14] = e[14]! + move[2]!
+    return true
+  }
+
+  screen(out: Matrix4): void {
+    this.#tracked.screen(out)
+  }
+
+  id(face: number): number {
+    return this.#tracked.id(face)
   }
 }

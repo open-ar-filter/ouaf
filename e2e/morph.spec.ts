@@ -1,13 +1,14 @@
 import { expect, test, type Page } from './fixtures.ts'
 
 /**
- * Face morphs (#50) on `/engine.html`, with the playground's morph layer types (`filters/fixtures/morph-*`): the image
- * is redrawn on the face mesh moved by the morphs. A morph that moves nothing leaves the image as it is (no seam, no
- * blur), a snout changes the face and its surroundings but not the rest of the image, for every face, mirrored, and
- * on a head seen in profile; `?mesh` draws the morphed mesh.
+ * Face morphs (#50) on `/engine.html`, with the `morph` layer (`filters/fixtures/morph-*`): the image is redrawn on
+ * the face mesh moved by the morphs. A morph that moves nothing leaves the image as it is (no seam, no blur), a snout
+ * changes the face and its surroundings but not the rest of the image, for every face, mirrored, and on a head seen in
+ * profile; a sticker on `noseTip` sits on the tip of the snout as drawn (spec §5.5); `?mesh` draws the morphed mesh.
  */
 
 const SNOUT = '/filters/fixtures/morph-snout/'
+const NOSE = '/filters/fixtures/morph-snout-nose/'
 const POLL = { timeout: 30_000, intervals: [100, 500, 1000] }
 
 /**
@@ -198,3 +199,40 @@ test('?mesh draws the morphed mesh and its skirt as a wireframe', async ({ page 
     }, POLL)
     .toBeGreaterThan(500)
 })
+
+/**
+ * Centre and count of the red pixels of the shot `name` (the nose sticker of `morph-snout-nose`), in pixels, below the
+ * top quarter of the image (the clip has a red logo there).
+ */
+const redDot = (page: Page, name: string) =>
+  page.evaluate((key) => {
+    const image = (window as unknown as { shots: Record<string, ImageData> }).shots[key]!
+    let n = 0
+    let x = 0
+    let y = 0
+    for (let i = Math.floor(image.height / 4) * image.width * 4; i < image.data.length; i += 4) {
+      if (image.data[i]! > 200 && image.data[i + 1]! < 60 && image.data[i + 2]! < 60) {
+        n++
+        x += (i / 4) % image.width
+        y += Math.floor(i / 4 / image.width)
+      }
+    }
+    return { n, x: x / Math.max(1, n), y: y / Math.max(1, n), width: image.width }
+  }, name)
+
+for (const mirror of [false, true]) {
+  test(`a sticker on noseTip sits on the tip of the snout as drawn${mirror ? ' (mirrored)' : ''}`, async ({ page }) => {
+    await open(page, `source=pesquet-closeup&autostart${mirror ? '&mirror=1' : ''}&filter=${NOSE}`)
+    await shot(page, 'off', 0, 1)
+    const morph = await shotChanged(page, 'on', 1, 1, 'off', 0.005)
+    const off = await redDot(page, 'off')
+    const on = await redDot(page, 'on')
+    expect(off.n, 'the sticker is drawn').toBeGreaterThan(50)
+    expect(on.n).toBeGreaterThan(50)
+    // The snout is pushed 0.55 face unit towards the camera: on this profile its tip moves sideways on screen, and the
+    // sticker with it, inside the part of the image the morph changed.
+    expect(Math.hypot(on.x - off.x, on.y - off.y), 'the sticker follows the snout').toBeGreaterThan(on.width * 0.01)
+    expect(on.x / on.width).toBeGreaterThan(morph.box.x0)
+    expect(on.x / on.width).toBeLessThan(morph.box.x1)
+  })
+}

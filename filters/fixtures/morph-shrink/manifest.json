@@ -5,11 +5,11 @@
   "version": "1.0.0",
   "license": "CC0-1.0",
   "description": "Face morph fixture (#50): the nose pulled in and made smaller, an inward morph. Seen in profile, the original nose must not show behind it.",
-  "requires": { "face": true, "plugins": ["playground@^1"] },
+  "requires": { "face": true },
   "params": {
     "amount": { "type": "number", "default": 1, "min": 0, "max": 1, "step": 0.05, "label": "Amount" }
   },
   "layers": [
-    { "type": "playground:morph", "anchor": "noseTip", "radius": 0.9, "offset": [0, 0, -0.3], "scale": 0.6, "opacity": { "param": "amount" } }
+    { "type": "morph", "anchor": "noseTip", "radius": 0.9, "offset": [0, 0, -0.3], "scale": 0.6, "opacity": { "param": "amount" } }
   ]
 }

@@ -30,10 +30,10 @@ export { type TrackingThrottle, throttlePlugin } from './engine/throttle.ts'
 export { compileNumberBinding } from './bindings/compile.ts'
 export { lutTextureData } from './layers/color/cube.ts'
 
-// Face morphs (#50): the playground's morph layer types and its mesh overlay, until the format has them
+// Face morphs (#50): the playground's caricature layer type and its mesh overlay, until the plugin exists (PR 4)
 export { CANONICAL_MESH } from './anchoring/canonical-mesh.ts'
 export { FACE_MESH_VERTICES } from './anchoring/face-mesh.ts'
-export { MORPH_VALUES, MORPH_CENTER, MORPH_RADIUS, MORPH_OFFSET, MORPH_SCALE, addRegionMorph, morphAnchor, type MorphAnchor } from './layers/morph/field.ts'
+export { morphAnchor, type MorphAnchor } from './layers/morph/field.ts'
 export { morphDebug } from './layers/morph/pass.ts'
 export { parseFacesSelector, selectFaces } from './layers/faces.ts'
 

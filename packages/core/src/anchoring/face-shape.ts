@@ -9,20 +9,33 @@
  * - `drawn`: tracked + head frame × field;
  * - `local`: the tracked vertices in the head frame (face units, pose removed), computed when first asked for.
  *
+ * From them, what is placed on the drawn face (spec §5.5): the move of an anchor (`anchorMove`) and the landmarks of
+ * the drawn face (`writeLandmarks`).
+ *
  * The limit is one factor per face: the whole field is scaled so that its largest vertex is at the limit. Clamping
  * each vertex on its own would put a crease in the field where the clamp starts.
  *
  * Pure math, allocation-free once constructed.
  */
-import type { FaceFrame } from '../face.ts'
+import { LANDMARK_COUNT, LANDMARKS_STRIDE, type FaceFrame } from '../face.ts'
 import { computeAnchorMatrix } from './anchor-matrix.ts'
 import { FACE_MESH_VERTICES, writeFaceMesh } from './face-mesh.ts'
+import { FACE_CAMERA_FOV_Y_DEG } from './face-pose.ts'
+import { FACE_HOLES } from './face-uv.ts'
 
 /** Largest displacement of a vertex once the morphs are summed, in face units (provisional, #50). */
 export const MAX_MORPH_DISPLACEMENT = 1
 
 /** Floats per face in the arrays of a `FaceShape`: x, y, z for each mesh vertex. */
 export const SHAPE_STRIDE = FACE_MESH_VERTICES * 3
+
+const TAN_HALF_FOV = Math.tan((FACE_CAMERA_FOV_Y_DEG * Math.PI) / 360)
+/** The iris landmarks (468–477, not mesh vertices) and the eye contour whose mean move they take (Appendix D). */
+const IRISES: readonly (readonly [number, readonly number[]])[] = [
+  [FACE_MESH_VERTICES, FACE_HOLES.rightEye],
+  [FACE_MESH_VERTICES + 5, FACE_HOLES.leftEye],
+]
+const IRIS_POINTS = 5
 
 const UNKNOWN = 0
 const USABLE = 1
@@ -194,6 +207,101 @@ export class FaceShape {
       out[i + 2] = p[i + 2]! + h[2]! * x + h[6]! * y + h[10]! * z
     }
     return true
+  }
+
+  /**
+   * Writes into `out` (3 floats) the move of the anchor whose landmarks are `landmarks` (mesh vertices), in camera
+   * space (cm, as displayed): the mean field of those vertices, turned into camera space by the head frame (spec
+   * §5.5, Appendix D). Zero when the face is not morphed. Allocation-free.
+   */
+  anchorMove(face: number, landmarks: readonly number[], out: Float32Array | Float64Array): void {
+    out[0] = 0
+    out[1] = 0
+    out[2] = 0
+    if (!this.morphed(face) || landmarks.length === 0) return
+    const field = this.#field[face]!
+    let x = 0
+    let y = 0
+    let z = 0
+    for (let i = 0; i < landmarks.length; i++) {
+      const v = landmarks[i]! * 3
+      x += field[v]!
+      y += field[v + 1]!
+      z += field[v + 2]!
+    }
+    x /= landmarks.length
+    y /= landmarks.length
+    z /= landmarks.length
+    const h = this.#head[face]!
+    out[0] = h[0]! * x + h[4]! * y + h[8]! * z
+    out[1] = h[1]! * x + h[5]! * y + h[9]! * z
+    out[2] = h[2]! * x + h[6]! * y + h[10]! * z
+  }
+
+  /**
+   * Moves the landmarks of a morphed face to the drawn face (spec §5.5): `out` holds the landmarks of `faces` (the
+   * tracked faces given to `begin`, `LANDMARKS_STRIDE` floats per face, copied there before), and the slice of face
+   * `face` is changed in place. Each mesh vertex moves by the change of its projection (x, y normalized in the video
+   * frame, not mirrored) and of its relative depth (z, at the scale the tracker gives it); each iris landmark by the
+   * mean move of its eye's contour. Does nothing for a face that is not morphed. Allocation-free.
+   */
+  writeLandmarks(face: number, out: Float32Array): void {
+    const faces = this.#faces
+    if (!faces || !this.morphed(face)) return
+    const L = faces.landmarks
+    const base = face * LANDMARKS_STRIDE
+    if (L.length < base + LANDMARKS_STRIDE || out.length < base + LANDMARKS_STRIDE) return
+    const p = this.#tracked[face]!
+    const q = this.#drawn[face]!
+    const flip = this.#mirrored ? -1 : 1
+    const aspect = faces.width > 0 && faces.height > 0 ? faces.width / faces.height : 1
+    // Camera depth per unit of the landmarks' relative z: the depths of the mesh are linear in it (`writeFaceMesh`),
+    // so the two vertices farthest apart in z give the slope exactly.
+    let near = 0
+    let far = 0
+    for (let i = 1; i < FACE_MESH_VERTICES; i++) {
+      const z = L[base + i * 3 + 2]!
+      if (z < L[base + near * 3 + 2]!) near = i
+      if (z > L[base + far * 3 + 2]!) far = i
+    }
+    const dz = L[base + far * 3 + 2]! - L[base + near * 3 + 2]!
+    let depthPerZ = dz > 1e-6 ? (p[far * 3 + 2]! - p[near * 3 + 2]!) / dz : 0
+    // A flat face (no spread in z): MediaPipe's z is at the scale of x, which at the face's depth is that slope.
+    if (!(depthPerZ < 0)) depthPerZ = 2 * TAN_HALF_FOV * aspect * p[2]!
+    for (let i = 0; i < FACE_MESH_VERTICES; i++) {
+      const v = i * 3
+      const z0 = p[v + 2]!
+      const z1 = q[v + 2]!
+      // Video x = 0.5 + x / (2 · d · aspect), y = 0.5 − y / (2 · d), d = −z · tan(fov / 2) (`cameraToVideo`).
+      const k0 = 1 / (-2 * z0 * TAN_HALF_FOV)
+      const k1 = 1 / (-2 * z1 * TAN_HALF_FOV)
+      const l = base + v
+      out[l] = L[l]! + (flip * (q[v]! * k1 - p[v]! * k0)) / aspect
+      out[l + 1] = L[l + 1]! - (q[v + 1]! * k1 - p[v + 1]! * k0)
+      out[l + 2] = L[l + 2]! + (z1 - z0) / depthPerZ
+    }
+    for (let e = 0; e < IRISES.length; e++) {
+      const [first, contour] = IRISES[e]!
+      if (first + IRIS_POINTS > LANDMARK_COUNT) continue
+      let x = 0
+      let y = 0
+      let z = 0
+      for (let c = 0; c < contour.length; c++) {
+        const l = base + contour[c]! * 3
+        x += out[l]! - L[l]!
+        y += out[l + 1]! - L[l + 1]!
+        z += out[l + 2]! - L[l + 2]!
+      }
+      x /= contour.length
+      y /= contour.length
+      z /= contour.length
+      for (let k = 0; k < IRIS_POINTS; k++) {
+        const l = base + (first + k) * 3
+        out[l] = L[l]! + x
+        out[l + 1] = L[l + 1]! + y
+        out[l + 2] = L[l + 2]! + z
+      }
+    }
   }
 
   /** Whether `finish` found the face morphed this frame. */

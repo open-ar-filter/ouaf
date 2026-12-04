@@ -243,7 +243,7 @@ describe('warp layer', () => {
       warn: (m: string) => void warnings.push(m),
     } satisfies LayerContext
     const layer = createWarpLayer({ type: 'warp', ...decl } as LayerDecl, ctx) as PassLayer
-    const frame: FrameContext = { time: 0, now: 0, dt: 16, faces, anchors, width: 1280, height: 720, mirrored: false }
+    const frame: FrameContext = { time: 0, now: 0, dt: 16, faces, anchors, trackedAnchors: anchors, drawnFaces: faces, drawnMesh: () => undefined, width: 1280, height: 720, mirrored: false }
     return { layer, frame, faces, placed, params, warnings }
   }
 

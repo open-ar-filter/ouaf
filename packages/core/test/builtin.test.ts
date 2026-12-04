@@ -502,7 +502,7 @@ describe('built-in plugins', () => {
   it('are the face tracker and the v1 layer types, in order', () => {
     const plugins = builtinPlugins()
     expect(plugins.map((p) => p.name)).toEqual([
-      'face', 'text', 'sticker', 'model', 'face-texture', 'warp', 'color', 'shader', 'canvas',
+      'face', 'text', 'sticker', 'model', 'face-texture', 'morph', 'warp', 'color', 'shader', 'canvas',
     ])
     // Names the engine accepts (`engine.use`): a wrong one stops every engine from starting.
     for (const p of plugins) expect(p.name).toMatch(/^[a-z0-9][a-z0-9-]*$/)
