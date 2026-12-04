@@ -2,8 +2,7 @@
 
 Status: **in the engine and the format** (2026-12-04). The pipeline came with PR 1 (#256), the format with PR 2
 (`1.0.0-draft.5`, spec §5.5 and §6.3, #259, #260), the built-in `morph` layer type and the face as drawn (anchors,
-occluder, masks, shader inputs, script data) with PR 3. The plugin hook (`registerTrackingObserver`, the caricature
-plugin) is PR 4. The maintainer's visual review passed, and the Redmi Note 11S measurements passed the gate (below).
+occluder, masks, shader inputs, script data) with PR 3 (#261), the plugin hook and `@ouaf/caricature` with PR 4. The maintainer's visual review passed, and the Redmi Note 11S measurements passed the gate (below).
 
 ## Question
 
@@ -24,7 +23,7 @@ what PR 1 built, what it measured, and what it found that changes the plan.
 | Geometry | `layers/morph/geometry.ts` | Silhouette (convex hull on screen), skirt, fill, and the two positions of every vertex (drawn, source). |
 | Pass | `layers/morph/pass.ts` | One pass for the stack, first in the `warp` stage: copy, skirts and fills without depth (farthest face first), then the closed meshes, both sides, with a depth test. |
 | Hook | `engine/layer-type.ts`, `engine/engine.ts` | `MorphLayer.displace(face, out, opacity)`; the engine sums the layers per face. Experimental until PR 4. |
-| Playground | `apps/playground/src/engine/test-plugin.ts` | `playground:caricature` (throwaway), `/engine.html?…&mesh` (wireframe). PR 1 also had `playground:morph` (the proposed vocabulary, plus `scaleOn`), replaced by the `morph` layer type in PR 3. |
+| Playground | `apps/playground/src/engine/test-plugin.ts` | `/engine.html?…&mesh` (wireframe). PR 1 also had `playground:morph` (the proposed vocabulary, plus `scaleOn`), replaced by the `morph` layer type in PR 3, and `playground:caricature`, replaced by `@ouaf/caricature` in PR 4. |
 | Fixtures | `filters/fixtures/morph-*` | `morph-snout`, `morph-snout-fur`, `morph-shrink` (inward), `morph-caricature`, `morph-snout-nose` (a sticker on the snout, PR 3); bench cases `morph: snout` and `morph: snout + fur`. |
 
 Not built in PR 1, as planned: the format (PR 2), anchors, occluder, masks and script data on the drawn face (PR 3),
@@ -51,6 +50,41 @@ Choices to check:
   test checks the move, not the place.
 - **An anchor a plugin adds** (no landmarks on the face mesh) is not moved, and a `morph` placed on one warns at load
   and adds nothing there.
+
+## What PR 4 adds: the plugin hook and `@ouaf/caricature`
+
+| Part | Where | What |
+|---|---|---|
+| Hook | `engine/layer-type.ts`, `engine/morph-host.ts` | `MorphLayer.displace(face, out)` is published: the engine applies `faces`, `visible` and `opacity` of the declaration to every morph (`hostMorph`), a plugin writes its move only. `LayerTypeDef.face` (`@ouaf/spec`) tells the validator a layer type reads the tracked face. |
+| State | `engine/layer-type.ts`, `engine/engine.ts` | `reset?()` on every layer instance (amendment A3), called on a new source and a new run of a file source (seek back, loop). |
+| Observer | `engine/plugin.ts`, `engine/tracking.ts` | `registerTrackingObserver(observer)` replaces `registerLandmarkModifier`: it sees each tracking result, read only. A plugin that changes the face is a face morph. |
+| Public API | `@ouaf/core` | `CANONICAL_MESH`, `FACE_MESH_VERTICES` (what `MorphFace.local` is read against), `compileNumberBinding` and `NumberBinding`, so a face morph plugin needs no internal module. |
+| Plugin | `packages/caricature` | `@ouaf/caricature`: the `caricature` layer type (`amount`, -1 to 2). `@ouaf/caricature/vocabulary` alone for tools. Installed in the playground, the bench, `ouaf preview`; `ouaf validate` knows its vocabulary (`cli/src/registry.ts`). Fixture `morph-caricature`. |
+
+The caricature exaggerates a **running mean** of the deviation (decided on #50 before this PR), not the deviation of
+each frame (finding 1 below): per face id, over media time, a time constant of 2 s, each frame weighted by its
+duration (at most 0.1 s) and by how neutral the face is: `max(0.05, (1 − max expression blendshape / 0.6)²)`, gaze
+excluded, times a ramp from a 20° to a 45° turn. The floor of 0.05 is there because real footage may have no neutral
+frame: `pesquet-talk` smiles (0.93) and squints (0.82) throughout, at about 40° of turn, and without it nothing was
+ever learnt. The first frames count fully (a cumulative mean until 2 s of weight), and the
+caricature applies from the first frame that taught something: a 1 s fade-in was tried and dropped, because a photo
+(one frame) or `ouaf preview` on an image (10 frames) then showed 3 % to 33 % of the caricature. The mean is kept in
+the person's frame, so mirroring does not change it.
+
+The move fades out towards the outline of the face (`FEATURE_WEIGHTS`: 1 inside 0.55 of an ellipse around the
+canonical face, 0 from 0.9). Without it, `ouaf preview` on `elder-smile` at `amount` 1 stretched the hair above the
+forehead and the collar below the chin into streaks (the skirt of finding 3): the tracker guesses the outline, and a
+person's face shape differs from the canonical one most there. With it, the same face changes on 12 % of the pixels
+instead of 38 %, and nothing around the face moves.
+
+Choices to check:
+
+- **A morph whose `opacity` is 0, or that is hidden, is not asked for its move**, so the caricature learns nothing
+  while hidden; at `amount` 0 it still learns (the face is known when the amount goes up).
+- **The tools know the official plugins**: `ouaf validate` and `ouaf preview` include `@ouaf/caricature`, and the
+  `filters/` fixtures test validates with its vocabulary. A third-party plugin's types stay unchecked.
+- **No `anchor` region on the caricature** (the throwaway layer had one): the whole face is exaggerated. A region can
+  come later without breaking filters.
 
 ## Choices made while building, and why
 

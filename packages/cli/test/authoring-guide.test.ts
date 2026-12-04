@@ -20,6 +20,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createRegistry, findEvent, validateManifest } from '@ouaf/spec'
+import { officialRegistry } from '../src/registry.ts'
 import { afterAll, describe, expect, it } from 'vitest'
 import { scriptRuntime, type WireDone } from '../../core/src/script/runtime.ts'
 import { packFolder } from '../src/pack.ts'
@@ -110,7 +111,8 @@ describe('AUTHORING.md code blocks', () => {
     it(`${where(b)} is valid in a manifest`, () => {
       const snippet = JSON.parse(b.body) as Record<string, unknown>
       const manifest = b.tag === 'layer' ? { ...base, layers: [snippet] } : { ...base, ...snippet }
-      expect(issues(validateManifest(manifest).errors)).toEqual([])
+      // With the official plugins' vocabulary, as `ouaf validate` checks.
+      expect(issues(validateManifest(manifest, officialRegistry()).errors)).toEqual([])
     })
   }
 

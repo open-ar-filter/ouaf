@@ -28,7 +28,7 @@ function install(plugin: OuafPlugin): { layers: LayerTypeImpl[]; loaders: AssetL
     registerAssetLoader: (loader) => void loaders.push(loader),
     registerTracker: unexpected('tracker'),
     registerSource: unexpected('source'),
-    registerLandmarkModifier: unexpected('landmark modifier'),
+    registerTrackingObserver: unexpected('tracking observer'),
     registerRenderPass: unexpected('render pass'),
     registerEventSource: unexpected('event source'),
   }

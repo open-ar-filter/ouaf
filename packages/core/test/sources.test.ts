@@ -250,7 +250,7 @@ function asyncTracker() {
 
 async function hub(tracker: FrameTracker) {
   const onError = vi.fn()
-  const h = new TrackingHub({ impl: { id: 'fake', create: async () => tracker }, env: { assetsBaseUrl: '/', warn: () => {} }, maxFaces: 1, modifiers: [], onError })
+  const h = new TrackingHub({ impl: { id: 'fake', create: async () => tracker }, env: { assetsBaseUrl: '/', warn: () => {} }, maxFaces: 1, observers: [], onError })
   await h.setNeeds({ face: true, blendshapes: false })
   return { h, onError }
 }

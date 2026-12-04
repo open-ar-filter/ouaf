@@ -259,6 +259,17 @@ const stack = await engine.setFilters([
 console.log(stack.map((f) => f.id), engine.filters.length)
 ```
 
+A filter that lists a plugin in `requires.plugins` loads only on an engine where that plugin is installed
+(`MissingPluginError` otherwise). The project's official plugins are packages of their own, installed like any
+plugin; today, `@ouaf/caricature` (the `caricature` face morph):
+
+```ts ouaf=snippet
+import { createEngine } from '@ouaf/core'
+import { caricaturePlugin } from '@ouaf/caricature'
+
+const engine = createEngine({ canvas, assetsBaseUrl: 'ouaf/', plugins: [caricaturePlugin] })
+```
+
 A handle (`FilterHandle`) gives the filter's `manifest`, its validation `warnings`, `params`, `presets`, its position
 (`index`), and `suspended` (hidden by device adaptation, [section 6](#6-events-and-messages)). The same filter can be
 added twice: `key` tells the instances apart.

@@ -59,7 +59,7 @@ export { sandboxDocument, SANDBOX_HEADERS } from './script/sandbox-document.ts'
 // Plugins (spec §14)
 export {
   type OuafPlugin, type PluginApi, type FaceTrackerImpl, type FrameTracker, type TrackerConfig, type TrackerEnv,
-  type BackendInfo, type SourceImpl, type LandmarkModifier, type RenderPassImpl, type EventSource, type EventSourceImpl
+  type BackendInfo, type SourceImpl, type TrackingObserver, type RenderPassImpl, type EventSource, type EventSourceImpl
 } from './engine/plugin.ts'
 export { builtinPlugins, createDefaultFaceTracker, type DefaultFaceTrackerOptions } from './engine/builtin.ts'
 export {
@@ -68,7 +68,8 @@ export {
 } from './engine/layer-type.ts'
 export { type AssetLoader, type AssetRequest, type LoaderKind, type LoadedAssets } from './engine/assets.ts'
 export { type ParamReader } from './params/store.ts'
-export { type BindingEnv } from './bindings/types.ts'
+export { type BindingEnv, type NumberBinding } from './bindings/types.ts'
+export { compileNumberBinding } from './bindings/compile.ts'
 export { type AnchorProvider } from './engine/anchor-provider.ts'
 export { FULLSCREEN_VERTEX } from './engine/compositor.ts'
 
@@ -77,3 +78,6 @@ export {
   type FaceFrame, createFaceFrame, type TrackerInput, type Delegate, LANDMARK_COUNT, LANDMARKS_STRIDE,
   BLENDSHAPE_COUNT, BLENDSHAPE_NAMES, type BlendshapeName, blendshapeIndex, BLENDSHAPES_STRIDE, MATRIX_STRIDE
 } from './face.ts'
+// The neutral face mesh a face morph reads `MorphFace.local` against (spec §5.1)
+export { CANONICAL_MESH } from './anchoring/canonical-mesh.ts'
+export { FACE_MESH_VERTICES } from './anchoring/face-mesh.ts'

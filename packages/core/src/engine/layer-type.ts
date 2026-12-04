@@ -161,6 +161,13 @@ interface LayerInstanceBase {
   /** Called once per rendered frame before rendering, while the filter is drawn. */
   update(frame: FrameContext): void
   /**
+   * Forget the state kept from earlier frames (a temporal filter, a calibration, per-face values): the source changed,
+   * or a file source starts a new run (a seek back, a loop). Called whether the filter is drawn or not. A layer that
+   * keeps state MUST give the same frames for the same sequence of frames in media time (spec §12.5), so it starts
+   * over here.
+   */
+  reset?(): void
+  /**
    * The filter stopped being drawn (disabled, or hidden by the device governor, spec §16.3): `update` is not called
    * until it is drawn again. Stop the work that runs on its own meanwhile, such as video playback; the next `update`
    * resumes it.
@@ -242,17 +249,18 @@ export interface MorphLayer extends LayerInstanceBase {
   readonly stage: 'warp'
   /**
    * Writes the layer's displacement of each vertex of the face mesh for one face into `out` (468 × 3 floats, zeroed
-   * by the engine): face units, in the head frame as seen on screen (+x right, +y up, +z towards the camera), and the
-   * layer's opacity for that face into `opacity[0]` (1 when not written). Returns false for a face the layer does not
-   * apply to (`faces`, `visible: false`): `out` is then ignored.
+   * by the engine): face units, in the head frame as seen on screen (+x right, +y up, +z towards the camera). Returns
+   * false when it adds nothing to that face: `out` is then ignored.
    *
-   * The engine multiplies the displacement by the opacity (limited to 0–1), drops the components that are not finite,
-   * adds the result to the other layers' and limits the sum.
+   * The engine applies the declaration's `faces`, `visible` and `opacity` (spec §14): it only asks for the faces the
+   * layer selects, while visible, and multiplies the displacement by the opacity. It then drops the components that
+   * are not finite, adds the result to the other layers' and limits the sum.
    *
    * Called once per rendered frame and face, after `update`. Must not allocate, and must give the same result for
-   * the same sequence of frames (spec §12.5): no clock, no unseeded random.
+   * the same sequence of frames in media time (spec §12.5): no clock, no unseeded random; state kept across frames
+   * (a temporal filter, keyed by `MorphFace.id`) starts over in `reset`.
    */
-  displace(face: MorphFace, out: Float32Array, opacity: Float64Array): boolean
+  displace(face: MorphFace, out: Float32Array): boolean
 }
 
 /** One instance of an object layer on its anchor (`ObjectLayer.placements`). */

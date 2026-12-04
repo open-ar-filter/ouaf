@@ -315,6 +315,8 @@ export interface LayerTypeDef {
   anchored: boolean
   /** Requires an id (e.g. canvas, referenced by draw.<id>). */
   requiresId?: boolean
+  /** Reads the tracked face whatever its properties (a face morph, a face texture): the filter needs face tracking. */
+  face?: boolean
 }
 
 /** The v1 layer types: schema, stage and capabilities of each (the registry's `layers`). */
@@ -322,8 +324,8 @@ export const BUILTIN_LAYERS: LayerTypeDef[] = [
   { type: 'text', schema: TextLayer, stage: (l) => (l.overlay ? 'overlay' : 'objects'), plugin: 'core', since: '1.0', anchored: true },
   { type: 'sticker', schema: StickerLayer, stage: (l) => (l.overlay ? 'overlay' : 'objects'), plugin: 'core', since: '1.0', anchored: true },
   { type: 'model', schema: ModelLayer, stage: 'objects', plugin: 'core', since: '1.0', anchored: true },
-  { type: 'faceTexture', schema: FaceTextureLayer, stage: 'face', plugin: 'core', since: '1.0', anchored: false },
-  { type: 'morph', schema: MorphLayer, stage: 'warp', plugin: 'core', since: '1.0', anchored: false },
+  { type: 'faceTexture', schema: FaceTextureLayer, stage: 'face', plugin: 'core', since: '1.0', anchored: false, face: true },
+  { type: 'morph', schema: MorphLayer, stage: 'warp', plugin: 'core', since: '1.0', anchored: false, face: true },
   { type: 'warp', schema: WarpLayer, stage: 'warp', plugin: 'core', since: '1.0', anchored: false },
   { type: 'color', schema: ColorLayer, stage: 'color', plugin: 'core', since: '1.0', anchored: false },
   {

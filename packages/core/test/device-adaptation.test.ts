@@ -29,7 +29,7 @@ describe('TrackingHub: tracking rate and configuration (spec §16.1, §16.2)', (
     }
     const created: TrackerConfig[] = []
     const impl: FaceTrackerImpl = { id: 'sync', create: async (c) => (created.push({ ...c }), tracker) }
-    const hub = new TrackingHub({ impl, env, maxFaces, modifiers: [], onError: () => {} })
+    const hub = new TrackingHub({ impl, env, maxFaces, observers: [], onError: () => {} })
     return { hub, configs, created }
   }
 
@@ -64,7 +64,7 @@ describe('TrackingHub: tracking rate and configuration (spec §16.1, §16.2)', (
       configure: () => {},
       dispose: () => {},
     }
-    const hub = new TrackingHub({ impl: { id: 'sync', create: async () => tracker }, env, maxFaces: 1, modifiers: [], onError: () => {} })
+    const hub = new TrackingHub({ impl: { id: 'sync', create: async () => tracker }, env, maxFaces: 1, observers: [], onError: () => {} })
     await hub.setNeeds({ face: true, blendshapes: true })
     // 1 s at 10 Hz with a face (80 ms per result), then 1 s at 30 Hz without (10 ms per result).
     for (let end = clock + 1000; clock < end; clock += 100 - 80) {

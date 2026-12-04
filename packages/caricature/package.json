@@ -1,0 +1,24 @@
+{
+  "name": "@ouaf/caricature",
+  "version": "0.1.0",
+  "description": "Official Ouaf plugin: the caricature face morph, which exaggerates how a face differs from the average face",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./vocabulary": "./src/vocabulary.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/open-ar-filter/ouaf.git",
+    "directory": "packages/caricature"
+  },
+  "dependencies": {
+    "@ouaf/core": "0.1.0",
+    "@ouaf/spec": "0.1.0",
+    "typebox": "^1.4.7"
+  }
+}

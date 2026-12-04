@@ -11,7 +11,7 @@
  * run gives the same faces).
  */
 import { createFaceFrame, type FaceFrame, type TrackerInput } from '../face.ts'
-import type { BackendInfo, FaceTrackerImpl, FrameTracker, LandmarkModifier, TrackerConfig, TrackerEnv } from './plugin.ts'
+import type { BackendInfo, FaceTrackerImpl, FrameTracker, TrackerConfig, TrackingObserver, TrackerEnv } from './plugin.ts'
 import type { Capability } from './governor.ts'
 
 /** Sliding window of the tracking rate (spec §16.1: "a few seconds"). */
@@ -31,7 +31,7 @@ export class TrackingHub {
   readonly maxFaces: number
   #impl: FaceTrackerImpl | undefined
   #env: TrackerEnv
-  #modifiers: readonly LandmarkModifier[]
+  #observers: readonly TrackingObserver[]
   #tracker: FrameTracker | undefined
   #starting: Promise<FrameTracker> | undefined
   #config: TrackerConfig
@@ -86,13 +86,13 @@ export class TrackingHub {
     impl: FaceTrackerImpl | undefined
     env: TrackerEnv
     maxFaces: number
-    modifiers: readonly LandmarkModifier[]
+    observers: readonly TrackingObserver[]
     onError: (error: unknown) => void
   }) {
     this.maxFaces = options.maxFaces
     this.#impl = options.impl
     this.#env = options.env
-    this.#modifiers = options.modifiers
+    this.#observers = options.observers
     this.#onError = options.onError
     this.#config = { maxFaces: options.maxFaces, blendshapes: false, analysisScale: 1 }
     this.#front = createFaceFrame(options.maxFaces)
@@ -386,7 +386,7 @@ export class TrackingHub {
     this.#busy = false
     if (this.#disposed || this.#submitted !== this.#generation) return
     const done = this.#back
-    for (let i = 0; i < this.#modifiers.length; i++) this.#modifiers[i]!.modify(done)
+    for (let i = 0; i < this.#observers.length; i++) this.#observers[i]!(done)
     this.#back = this.#front
     this.#front = done
     this.#results++
