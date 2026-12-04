@@ -15,7 +15,7 @@ import {
 import * as publicApi from '@ouaf/core'
 import * as internal from '@ouaf/core/internal'
 import { createAddMenu } from './add-menu.ts'
-import { renderDemos } from './demos.ts'
+import { renderDemos, underBase } from './demos.ts'
 import { createPerfPanel } from './perf-panel.ts'
 import { createSourcePicker, choiceOf, describe, queryOf, type SourceChoice } from './source-picker.ts'
 import { createStackPanel, type Pending } from './stack-panel.ts'
@@ -410,7 +410,7 @@ async function addFilter(src: string | File): Promise<void> {
 async function loadFilter(src: string | File): Promise<FilterHandle> {
   let handle: FilterHandle
   try {
-    handle = await engine.addFilter(src)
+    handle = await engine.addFilter(typeof src === 'string' ? underBase(src) : src)
   } catch (error) {
     if (typeof src === 'string') await showReport(src, error)
     throw error

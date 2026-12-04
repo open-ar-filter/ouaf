@@ -94,6 +94,11 @@ npm run test:security  # when you touched the script sandbox, the package reader
 CI fails if the generated JSON Schema is not committed: never edit `ouaf-v1.schema.json` by hand, change the TypeBox
 schemas in `packages/spec/src` and run `npm run build:schema`.
 
+A pull request from a branch of this repository also gets a **preview** of the playground
+([`.github/workflows/pages.yml`](.github/workflows/pages.yml)): the "View deployment" button of the pull request opens
+`https://open-ar-filter.github.io/ouaf/pr-preview/pr-<N>/engine.html`, about a minute after the workflow ends. It is
+removed when the pull request is closed. A pull request from a fork has none.
+
 ## Workflow
 
 1. Pick an open issue (or open one first for anything non-trivial, using the templates). Phases are tracked as

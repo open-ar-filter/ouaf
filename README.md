@@ -43,6 +43,9 @@ https://localhost:5173/engine.html?filter=/filters/wink-crown/&source=pesquet-wa
 
 `/bench.html` times every demo and stack on the device ([`filters/bench.json`](filters/bench.json)).
 
+The playground built from `main` is online at <https://open-ar-filter.github.io/ouaf/engine.html>, with the demos
+on the test clips or on your camera (the video stays on the device, [`docs/privacy.md`](docs/privacy.md)).
+
 ### Testing on a phone
 
 The camera (`getUserMedia`) only works in a secure context, so `npm run dev` serves the playground over HTTPS

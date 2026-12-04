@@ -18,6 +18,13 @@ type Localized = string | Record<string, string> | undefined
 
 export const text = (value: Localized): string => (typeof value === 'string' ? value : (value?.en ?? Object.values(value ?? {})[0] ?? ''))
 
+/**
+ * A filter URL as the playground writes it (`/filters/<id>/`, in links, `?filter=` and `filters/bench.json`), under
+ * the path the playground is served at: the same URL where that is `/`, `/ouaf/filters/<id>/` on a site served under
+ * `/ouaf/` (#257). Other URLs are returned as they are.
+ */
+export const underBase = (src: string): string => (src.startsWith('/filters/') ? import.meta.env.BASE_URL + src.slice(1) : src)
+
 let demos: Promise<Demo[]> | undefined
 
 /** The demos of `filters/demos.json`, with their manifest's name and description (fetched once). */
