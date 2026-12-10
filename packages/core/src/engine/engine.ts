@@ -1300,6 +1300,7 @@ export class Engine {
         `Several filters draw a background (${withBackground.map((f) => f.manifest.id).join(', ')}): only the last one, "${backgroundOwner!.manifest.id}", is shown.`,
       )
     }
+    const afterMorphs: PassLayer[] = []
     const add = (instance: LayerInstance, filter: FilterInstance | undefined, morph?: HostedMorph) => {
       if (instance.kind === 'morph') {
         if (morph) this.#morphs.push(morph)
@@ -1307,6 +1308,7 @@ export class Engine {
         const stage = passStage(instance.stage)
         if (stage === 'background' && filter && filter !== backgroundOwner) return
         passes[stage].push(instance)
+        if (instance.afterMorphs) afterMorphs.push(instance.afterMorphs)
       } else {
         const c = this.#compositor
         ;(instance.stage === 'overlay' ? (instance.excludeFromCapture ? c.excludedOverlay : c.overlay) : c.objects).add(instance.object)
@@ -1315,6 +1317,8 @@ export class Engine {
     }
     for (const filter of enabled) for (const l of filter.layers) add(l.instance, filter, l.morph)
     for (const p of this.#renderPasses) add(p, undefined)
+    // What earlier stages paint on the drawn faces (a face texture's head) comes right after the morphs.
+    passes.warp.unshift(...afterMorphs)
     // The morphs of the whole stack are drawn once, before the deformations of the `warp` stage (#50).
     if (this.#morphs.length > 0) passes.warp.unshift((this.#morphPass ??= new MorphPass(this.maxFaces, this.#compositor)))
     this.#compositor.drawOrder.setLayers(this.#objects)

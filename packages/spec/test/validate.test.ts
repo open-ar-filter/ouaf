@@ -295,6 +295,56 @@ describe('actionable errors', () => {
     expect(codes(r.warnings)).toContain('canvas-not-shown@/layers/1/display')
   })
 
+  it('faceTexture: head takes the forms of src, with the same rules', () => {
+    const script = { entry: 'script.js', draw: ['fur'] }
+    const ok = validateManifest({
+      ...base,
+      script,
+      assets: { paint: 'assets/paint.png', cap: 'assets/cap.png', hood: { src: 'assets/hood.mp4', kind: 'video' } },
+      params: { look: { type: 'select', default: 'a', options: { a: { en: 'A' }, b: { en: 'B' } } } },
+      layers: [
+        { type: 'faceTexture', src: 'paint', head: 'cap' },
+        { type: 'faceTexture', src: 'paint', head: { pick: ['cap', 'hood'], by: 'random' } },
+        { type: 'faceTexture', src: 'paint', head: { param: 'look', map: { a: 'cap', b: 'hood' } } },
+        { type: 'faceTexture', src: { canvas: 'fur' }, head: { canvas: 'fur' } },
+        // Only its head shows this canvas: it is shown.
+        { id: 'fur', type: 'canvas', width: 256, height: 256, display: false },
+      ],
+    })
+    expect(ok.errors).toEqual([])
+    expect(ok.warnings).toEqual([])
+    const head = validateManifest({
+      ...base,
+      script,
+      assets: { paint: 'assets/paint.png' },
+      layers: [{ type: 'faceTexture', src: 'paint', head: { canvas: 'fur' } }, { id: 'fur', type: 'canvas', width: 64, height: 64, display: false }],
+    })
+    expect([head.errors, head.warnings]).toEqual([[], []])
+
+    const r = validateManifest({
+      ...base,
+      assets: { hat: 'assets/hat.glb', paint: 'assets/paint.png' },
+      params: { look: { type: 'select', default: 'a', options: { a: { en: 'A' }, b: { en: 'B' } } } },
+      layers: [
+        { id: 'sticker', type: 'sticker', src: 'paint' },
+        { type: 'faceTexture', src: 'paint', head: 'missing' },
+        { type: 'faceTexture', src: 'paint', head: { param: 'look', map: { a: 'paint', b: 'hat' } } },
+        { type: 'faceTexture', src: 'paint', head: { canvas: 'nope' } },
+        { type: 'faceTexture', src: 'paint', head: { canvas: 'sticker' } },
+        { type: 'faceTexture', src: 'paint', head: 3 },
+        { type: 'faceTexture', head: 'paint' },
+      ],
+    })
+    expect(codes(r.errors)).toEqual([
+      'unknown-asset@/layers/1/head',
+      'asset-kind@/layers/2/head/map/b',
+      'type@/layers/5/head',
+      'required@/layers/6/src',
+      'unknown-layer@/layers/3/head/canvas',
+      'not-canvas@/layers/4/head/canvas',
+    ])
+  })
+
   it('canvas without id, draw for a missing layer, unknown event', () => {
     const r = validateManifest({
       ...base,

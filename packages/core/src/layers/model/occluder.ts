@@ -13,7 +13,7 @@
  *   temples of glasses where they touch the side of the head. Moving the vertices along the face normals instead
  *   would shrink the outline of the face, and show what is behind its edge.
  * - **Back of the head**: a skirt from the contour of the face mesh to the back of an ellipsoid of an average adult
- *   head in the `head` anchor frame (`HEAD_CENTER`, `HEAD_RADII`; about 15 cm wide, 23 cm high, 19 cm deep): from
+ *   head in the `head` anchor frame (`anchoring/head-skirt.ts`, shared with the head a `faceTexture` paints): from
  *   each contour vertex, `SKIRT_RINGS` points along the meridian of the ellipsoid through it, down to the back pole.
  *   The occluder is closed, and in front of the ears it is no wider than the face, so the near temple of glasses
  *   stays visible up to the ear.
@@ -23,12 +23,10 @@
  */
 import { BufferAttribute, BufferGeometry, DoubleSide, DynamicDrawUsage, Matrix4, Mesh, MeshBasicMaterial, Quaternion, SphereGeometry, Vector3 } from 'three'
 import { FACE_MESH_TRIANGLES, FACE_MESH_VERTICES, FACE_OVAL, writeFaceMesh } from '../../anchoring/face-mesh.ts'
+import { HEAD_CENTER, HEAD_RADII, writeHeadSkirt } from '../../anchoring/head-skirt.ts'
 import type { FaceFrame } from '../../face.ts'
 
-/** Centre of the head ellipsoid in the `head` frame (face units). */
-export const HEAD_CENTER: readonly [number, number, number] = [0, 0.1, -0.1]
-/** Semi-axes of the head ellipsoid (face units): half width, half height, half depth. */
-export const HEAD_RADII: readonly [number, number, number] = [1.15, 1.75, 1.4]
+export { HEAD_CENTER, HEAD_RADII }
 /**
  * How far the face mesh is moved back along the camera rays (face units, ≈ 1.3 cm). It covers the error of the
  * tracked depth (MediaPipe's relative z) and the content that touches the face. Measured with the temples of the
@@ -75,7 +73,7 @@ export function headOccluderIndices(): Uint16Array {
 }
 
 const [CX, CY, CZ] = HEAD_CENTER
-const [RX, RY, RZ] = HEAD_RADII
+const RZ = HEAD_RADII[2]
 /** Landmarks of the outer eye corners, to reject a degenerate mesh. */
 const EYE_A = 33 * 3
 const EYE_B = 263 * 3
@@ -124,32 +122,8 @@ export function writeHeadOccluder(
     out[o + 2] = z * f
   }
 
-  // Skirt: from each contour vertex, along the meridian of the ellipsoid through it (ellipsoid coordinates: polar
-  // angle α from the front pole, longitude θ around the head's z axis), to the back pole.
-  for (let i = 0; i < CONTOUR; i++) {
-    const o = FACE_OVAL[i]! * 3
-    const dx = out[o]! - tx, dy = out[o + 1]! - ty, dz = out[o + 2]! - tz
-    // Head frame (face units), then the ellipsoid's unit sphere.
-    const qx = ((ax * dx + ay * dy + az * dz) / unit2 - CX) / RX
-    const qy = ((bx * dx + by * dy + bz * dz) / unit2 - CY) / RY
-    const qz = ((cx * dx + cy * dy + cz * dz) / unit2 - CZ) / RZ
-    const r = Math.sqrt(qx * qx + qy * qy + qz * qz)
-    const alpha = r > 1e-6 ? Math.acos(Math.max(-1, Math.min(1, qz / r))) : 0
-    const theta = Math.atan2(qy, qx)
-    const cosT = Math.cos(theta)
-    const sinT = Math.sin(theta)
-    for (let j = 1; j <= SKIRT_RINGS; j++) {
-      const a = alpha + ((Math.PI - alpha) * j) / (SKIRT_RINGS + 1)
-      const s = Math.sin(a)
-      const lx = CX + RX * s * cosT
-      const ly = CY + RY * s * sinT
-      const lz = CZ + RZ * Math.cos(a)
-      const v = ring(j, i) * 3
-      out[v] = tx + ax * lx + bx * ly + cx * lz
-      out[v + 1] = ty + ay * lx + by * ly + cy * lz
-      out[v + 2] = tz + az * lx + bz * ly + cz * lz
-    }
-  }
+  // Skirt: from each contour vertex, along the meridian of the ellipsoid through it, to the back pole.
+  writeHeadSkirt(out, head, SKIRT_RINGS, SKIRT_RINGS + 1, false, out, FACE_MESH_VERTICES)
   const lz = CZ - RZ
   out[POLE * 3] = tx + ax * CX + bx * CY + cx * lz
   out[POLE * 3 + 1] = ty + ay * CX + by * CY + cy * lz

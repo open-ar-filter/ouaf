@@ -1,21 +1,26 @@
 /**
- * Generates the UV template of the `faceTexture` layer (#41): `docs/spec/face-uv-template.svg`, and its PNG rendering
- * `face-uv-template.png` (1024 × 1024) for painting apps that do not read SVG.
+ * Generates the UV templates of the `faceTexture` layer (#41, #264) in `docs/spec/`: `face-uv-template.svg` for its
+ * `src` and `head-uv-template.svg` for its `head`, and their PNG renderings (1024 × 1024) for painting apps that do
+ * not read SVG.
  *
  *   npm run build:uv-template -w @ouaf/core
  *
- * The template is the canonical face mesh laid out in texture space (`face-uv.ts`): an image painted over it lands
- * on the same place of every face. It holds no picture of a face, only the mesh and its feature contours, drawn in
- * separate layers (Inkscape layers, groups elsewhere) to hide while painting. The mesh data is MediaPipe's
- * (Apache-2.0, see `face-uv.ts`); the drawing is generated here.
+ * The face template is the canonical face mesh laid out in texture space (`face-uv.ts`): an image painted over it
+ * lands on the same place of every face. The head template is the head beyond the face, opened flat around it
+ * (`head-uv.ts`). They hold no picture of a face, only the meshes and their feature contours, drawn in separate layers
+ * (Inkscape layers, groups elsewhere) to hide while painting. The mesh data is MediaPipe's (Apache-2.0, see
+ * `face-uv.ts`); the drawings are generated here.
  *
- * The SVG is checked against this script by the tests (`face-uv-template.test.ts`); the PNG needs Chromium
- * (Playwright's, as the browser tests) and is only written by the script.
+ * The SVGs are checked against this script by the tests (`face-uv-template.test.ts`); the PNGs need Chromium
+ * (Playwright's, as the browser tests) and are only written by the script.
  */
 import { writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { FACE_OVAL } from '../src/anchoring/face-mesh.ts'
+import { CANONICAL_MESH } from '../src/anchoring/canonical-mesh.ts'
 import { FACE_HOLES, FACE_MESH_UVS, FACE_TEXTURE_TRIANGLES } from '../src/anchoring/face-uv.ts'
+import { HEAD_CENTER, HEAD_RADII } from '../src/anchoring/head-skirt.ts'
+import { HEAD_RINGS, HEAD_UV_FACE_CENTER, HEAD_UV_FACE_SCALE, headUv } from '../src/anchoring/head-uv.ts'
 
 /** Side of the template, in pixels (the texture may have any square size: it is stretched to the mesh). */
 export const TEMPLATE_SIZE = 1024
@@ -103,20 +108,130 @@ export function uvTemplateSvg(): string {
   ].join('\n')
 }
 
+/** Pixel position in the head template of contour vertex `i` at the fraction `t` of its meridian. */
+const headPoint = (i: number, t: number) => `${round(headUv(i, t, 0) * TEMPLATE_SIZE)},${round(headUv(i, t, 1) * TEMPLATE_SIZE)}`
+
+/** Path data of the closed line across the meridians at the fractions `t(i)`. */
+const headRing = (t: (i: number) => number) => `M${FACE_OVAL.map((_, i) => headPoint(i, t(i))).join('L')}Z`
+
+/** Path data of a face contour as it sits in the hole of the head template. */
+function faceInHead(contour: readonly number[]): string {
+  const at = (v: number, axis: 0 | 1) => round((0.5 + (FACE_MESH_UVS[2 * v + axis]! - HEAD_UV_FACE_CENTER[axis]) * HEAD_UV_FACE_SCALE) * TEMPLATE_SIZE)
+  return `M${contour.map((v) => `${at(v, 0)},${at(v, 1)}`).join('L')}Z`
+}
+
+/**
+ * Where the meridian of contour vertex `i` reaches the widest part of the head on the neutral face: what is painted
+ * before it is seen from the front, what is painted after it is the back of the head.
+ */
+function frontLimit(i: number): number {
+  const v = FACE_OVAL[i]! * 3
+  const q = [0, 1, 2].map((k) => (CANONICAL_MESH[v + k]! - HEAD_CENTER[k]!) / HEAD_RADII[k]!)
+  const alpha = Math.acos(q[2]! / Math.hypot(...q))
+  return Math.max(0, (Math.PI / 2 - alpha) / (Math.PI - alpha))
+}
+
+/** Contour vertices (indices in `FACE_OVAL`) of the jaw, whose meridians pass under it and in front of the neck. */
+export const HEAD_TEMPLATE_JAW = { from: 11, to: 25 } as const
+/** Meridians and fractions between which each ear of an average head lies: the person's left, then right. */
+export const HEAD_TEMPLATE_EARS = [
+  { from: 6, to: 9, near: 0.28, far: 0.5 },
+  { from: 27, to: 30, near: 0.28, far: 0.5 },
+] as const
+
+/** A band of the head template: between two meridians and two fractions. */
+function band(from: number, to: number, near: number, far: number): string {
+  const out: string[] = []
+  for (let i = from; i <= to; i++) out.push(headPoint(i, near))
+  for (let i = to; i >= from; i--) out.push(headPoint(i, far))
+  return `M${out.join('L')}Z`
+}
+
+/** The head template as an SVG document. */
+export function headUvTemplateSvg(): string {
+  const s = TEMPLATE_SIZE
+  const n = FACE_OVAL.length
+  let mesh = ''
+  for (let i = 0; i < n; i++) mesh += `M${headPoint(i, 0)}L${headPoint(i, 1)}`
+  for (let j = 1; j < HEAD_RINGS; j++) mesh += headRing(() => j / HEAD_RINGS)
+  const features = [FEATURE_CONTOURS.lips, FEATURE_CONTOURS.rightEyebrow, FEATURE_CONTOURS.leftEyebrow, FACE_HOLES.rightEye, FACE_HOLES.leftEye]
+    .map((c) => `    <path d="${faceInHead(c)}"/>`)
+    .join('\n')
+  const text = 'font-family="sans-serif" font-size="18" fill="#555"'
+  const { from, to } = HEAD_TEMPLATE_JAW
+  return [
+    `<?xml version="1.0" encoding="UTF-8"?>`,
+    `<!-- Ouaf faceTexture head UV template: the head beyond the face, opened flat around it, u right, v down (spec`,
+    `     6.3). The hole in the middle is the face (the layer's "src", on the face template); each spoke runs from the`,
+    `     contour of the face to the back of the head, which is the outer circle. Paint on a square image of any`,
+    `     size; transparent areas leave the head as it is. Generated by packages/core/scripts/build-uv-template.ts`,
+    `     from MediaPipe's canonical face model (Copyright 2020 The MediaPipe Authors, Apache-2.0). -->`,
+    `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" ` +
+      `width="${s}" height="${s}" viewBox="0 0 ${s} ${s}">`,
+    layer('background', 'Background', 'fill="#f5f5f5"', `    <rect width="${s}" height="${s}"/>`),
+    layer('mesh', 'Mesh', 'fill="none" stroke="#bbb" stroke-width="0.75"', `    <path d="${mesh}"/>`),
+    layer(
+      'neck',
+      'Under the jaw and neck',
+      'fill="#fb8c00" fill-opacity="0.25" stroke="#fb8c00" stroke-width="1.5" stroke-linejoin="round"',
+      `    <path d="${band(from, to, 0.15, 1)}"/>`,
+    ),
+    layer(
+      'face',
+      'Face (painted by src)',
+      'fill="#e53935" fill-opacity="0.2" stroke="#e53935" stroke-width="1.5" stroke-linejoin="round"',
+      `    <path d="${headRing(() => 0)}"/>\n${features}`,
+    ),
+    layer(
+      'guides',
+      'Guides',
+      'fill="none" stroke="#333" stroke-width="2" stroke-linejoin="round"',
+      [
+        `    <path id="faceContour" d="${headRing(() => 0)}"/>`,
+        `    <path id="frontLimit" stroke-dasharray="10 6" d="${headRing(frontLimit)}"/>`,
+        ...HEAD_TEMPLATE_EARS.map((e, k) => `    <path id="${k === 0 ? 'leftEar' : 'rightEar'}" d="${band(e.from, e.to, e.near, e.far)}"/>`),
+        `    <circle id="backPole" cx="${s / 2}" cy="${s / 2}" r="${s / 2 - 1}"/>`,
+      ].join('\n'),
+    ),
+    layer(
+      'labels',
+      'Labels',
+      text,
+      [
+        `    <text x="16" y="30">Ouaf head UV template</text>`,
+        `    <text x="${s / 2}" y="${round(headUv(0, 0.22, 1) * s)}" text-anchor="middle">top of the head</text>`,
+        `    <text x="${s / 2}" y="${round(headUv(0, 0, 1) * s + 26)}" text-anchor="middle">forehead</text>`,
+        `    <text x="${s / 2}" y="${s / 2 + 96}" text-anchor="middle">face: painted by "src"</text>`,
+        `    <text x="${s / 2}" y="${round(headUv(18, 0.5, 1) * s)}" text-anchor="middle">under the jaw, neck: leave transparent</text>`,
+        `    <text x="${round(headUv(8, 0.39, 0) * s)}" y="${round(headUv(8, 0.39, 1) * s + 6)}" text-anchor="middle">ear</text>`,
+        `    <text x="${round(headUv(28, 0.39, 0) * s)}" y="${round(headUv(28, 0.39, 1) * s + 6)}" text-anchor="middle">ear</text>`,
+        `    <text x="${s / 2}" y="60" text-anchor="middle">outer circle: the back of the head</text>`,
+        `    <text x="${s / 2}" y="${round(headUv(0, 0.62, 1) * s)}" text-anchor="middle">dashed line: the edge of the head seen from the front</text>`,
+        `    <text x="16" y="${s - 16}">person's right</text>`,
+        `    <text x="${s - 16}" y="${s - 16}" text-anchor="end">person's left</text>`,
+      ].join('\n'),
+    ),
+    `</svg>`,
+    ``,
+  ].join('\n')
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const svgFile = new URL('../../../docs/spec/face-uv-template.svg', import.meta.url)
-  const pngFile = new URL('face-uv-template.png', svgFile)
-  const svg = uvTemplateSvg()
-  writeFileSync(svgFile, svg)
-  console.log(fileURLToPath(svgFile))
   const { chromium } = await import('@playwright/test')
   const browser = await chromium.launch()
   try {
-    const page = await browser.newPage({ viewport: { width: TEMPLATE_SIZE, height: TEMPLATE_SIZE } })
-    await page.setContent(`<body style="margin:0">${svg.slice(svg.indexOf('<svg'))}</body>`)
-    await page.screenshot({ path: fileURLToPath(pngFile), omitBackground: false })
+    for (const [name, svg] of [['face-uv-template', uvTemplateSvg()], ['head-uv-template', headUvTemplateSvg()]] as const) {
+      const svgFile = new URL(`../../../docs/spec/${name}.svg`, import.meta.url)
+      writeFileSync(svgFile, svg)
+      console.log(fileURLToPath(svgFile))
+      const pngFile = new URL(`${name}.png`, svgFile)
+      const page = await browser.newPage({ viewport: { width: TEMPLATE_SIZE, height: TEMPLATE_SIZE } })
+      await page.setContent(`<body style="margin:0">${svg.slice(svg.indexOf('<svg'))}</body>`)
+      await page.screenshot({ path: fileURLToPath(pngFile), omitBackground: false })
+      await page.close()
+      console.log(fileURLToPath(pngFile))
+    }
   } finally {
     await browser.close()
   }
-  console.log(fileURLToPath(pngFile))
 }

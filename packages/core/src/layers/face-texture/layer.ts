@@ -17,6 +17,8 @@
  * - `src: { "canvas": id }` shows the image the script draws in that canvas layer (spec §12.6), shared with it (one
  *   texture, uploaded once per draw), from its first draw on; the script can still set `src` to an asset.
  * - `visible` and `opacity` are evaluated per face; `rate` once per layer, for the first selected face.
+ * - `head` (#264) paints a second image on the head beyond the face mesh, in a pass of its own after the morphs
+ *   (`head.ts`, `afterMorphs`), with the same choice of forms, playback, `visible`, `opacity` and `blend`.
  *
  * `update` and `render` allocate nothing in the steady state.
  */
@@ -52,43 +54,14 @@ import { apparentSize, stickerRefs } from '../sticker/layer.ts'
 import { StickerMaterial, type BlendMode } from '../sticker/material.ts'
 import type { PickMode } from '../sticker/select.ts'
 import { StickerSource } from '../sticker/source.ts'
+import { HeadPaint } from './head.ts'
+import { COPY_FRAGMENT, DEPTH_FRAGMENT, DEPTH_PUSH, DEPTH_VERTEX } from './shaders.ts'
 
 /**
  * Texture coordinates of the mesh as `StickerMaterial` reads them: it flips v for the plane geometry of stickers
  * (v up), and the template's v already runs down like the textures, so v is flipped here once more.
  */
 const UVS: Float32Array = FACE_MESH_UVS.map((value, i) => (i % 2 === 1 ? 1 - value : value))
-
-/** The depth-only pass draws the meshes this much deeper (polygon offset), so the textured pass passes `LessEqual`. */
-const DEPTH_PUSH = 1
-
-const DEPTH_VERTEX = /* glsl */ `
-precision highp float;
-uniform mat4 modelViewMatrix;
-uniform mat4 projectionMatrix;
-in vec3 position;
-void main() {
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-}
-`
-
-const DEPTH_FRAGMENT = /* glsl */ `
-precision highp float;
-out vec4 fragColor;
-void main() {
-  fragColor = vec4(0.0);
-}
-`
-
-const COPY_FRAGMENT = /* glsl */ `
-precision highp float;
-uniform sampler2D uInput;
-in vec2 vUv;
-out vec4 fragColor;
-void main() {
-  fragColor = texture(uInput, vUv);
-}
-`
 
 /** One face mesh: the textured mesh and its depth-only copy, sharing one geometry. */
 interface Instance {
@@ -101,20 +74,29 @@ interface Instance {
 /** A `faceTexture` instance: a pass, and the scene of its meshes (a textured mesh then a depth-only one per face). */
 export interface FaceTextureLayer extends PassLayer {
   readonly scene: Scene
+  /** The scene of the head part (`head`), when the layer has one. */
+  readonly headScene?: Scene
+}
+
+/** The asset references of a `faceTexture` declaration: those of `src` and of `head`. */
+export function faceTextureRefs(decl: LayerDecl): string[] {
+  const head = (decl as unknown as TFaceTextureLayer).head
+  return [...stickerRefs(decl), ...(head === undefined ? [] : stickerRefs({ type: decl.type, src: head }))]
 }
 
 export function createFaceTexture(decl: LayerDecl, ctx: LayerContext): FaceTextureLayer {
   const d = decl as unknown as TFaceTextureLayer
   const path = (name: string) => `${decl.id ? `layer "${decl.id}"` : 'faceTexture'}.${name}`
 
-  const assets: readonly StickerAsset[] = stickerRefs(decl).map((ref) => {
+  const load = (ref: string): StickerAsset => {
     const value = ctx.assets.get(ref)
     if (!isStickerAsset(value)) throw new OuafError('asset', `Filter "${ctx.filterId}": asset "${ref}" is not an image, spritesheet or video, so a face texture cannot show it.`)
     return value
-  })
+  }
+  const assets: readonly StickerAsset[] = stickerRefs(decl).map(load)
   const content = compileContent(d.src, { name: 'src', path: path('src'), accepts: isStickerAsset, what: 'an image, spritesheet or video' }, ctx)
-  const canvasId = typeof d.src === 'object' && 'canvas' in d.src ? d.src.canvas : undefined
-  const by: PickMode = typeof d.src === 'object' && 'pick' in d.src && d.src.by === 'random' ? 'random' : 'face'
+  const pickMode = (value: TFaceTextureLayer['src']): PickMode => (typeof value === 'object' && 'pick' in value && value.by === 'random' ? 'random' : 'face')
+  const by = pickMode(d.src)
   const faces: FacesSelector = d.faces ?? 'all'
   const blend: BlendMode = (d.blend as BlendMode | undefined) ?? 'normal'
 
@@ -162,18 +144,21 @@ export function createFaceTexture(decl: LayerDecl, ctx: LayerContext): FaceTextu
     }
     instances.push({ geometry, positions, mesh, depth })
   }
-  const source = new StickerSource({
-    assets,
-    content,
-    by,
-    random: ctx.random,
-    loop: d.loop ?? true,
-    autoplay: d.autoplay ?? true,
-    rate,
-    instances: count,
-    owner: scene,
-    warn: ctx.warn,
-  })
+  const playback = { random: ctx.random, loop: d.loop ?? true, autoplay: d.autoplay ?? true, rate, instances: count, warn: ctx.warn }
+  const source = new StickerSource({ ...playback, assets, content, by, owner: scene })
+
+  // The head part: its own image, chosen and played like `src`, painted after the morphs.
+  const head = d.head === undefined ? undefined : new HeadPaint(count, blend, ctx.view)
+  const headSource =
+    d.head === undefined || !head
+      ? undefined
+      : new StickerSource({
+          ...playback,
+          assets: stickerRefs({ type: decl.type, src: d.head }).map(load),
+          content: compileContent(d.head, { name: 'head', path: path('head'), accepts: isStickerAsset, what: 'an image, spritesheet or video' }, ctx),
+          by: pickMode(d.head),
+          owner: head.scene,
+        })
 
   const uInput: { value: Texture | null } = { value: null }
   const copy = new RawShaderMaterial({
@@ -191,29 +176,52 @@ export function createFaceTexture(decl: LayerDecl, ctx: LayerContext): FaceTextu
   const sizes = new Float64Array(Math.max(1, ctx.maxFaces))
   const num = new Float64Array(1)
   const scratch = new Matrix4()
-  // The canvas layer of `src: { canvas }`, found at the first frame (every layer exists then); null when missing.
-  let canvas: CanvasLayerInstance | null | undefined
-  const canvasImage = (): StickerAsset | undefined => {
-    if (canvasId === undefined) return undefined
-    if (canvas === undefined) {
-      const found = ctx.layer?.(canvasId)
-      canvas = isCanvasLayer(found) ? found : null
-      if (!canvas) ctx.warn(`${path('src')}: no canvas layer "${canvasId}", nothing is painted.`)
+  // The canvas layer of `{ canvas }`, found at the first frame (every layer exists then); null when missing.
+  const canvasSource = (value: TFaceTextureLayer['src'], name: string): (() => StickerAsset | undefined) => {
+    const id = typeof value === 'object' && 'canvas' in value ? value.canvas : undefined
+    let canvas: CanvasLayerInstance | null | undefined
+    return () => {
+      if (id === undefined) return undefined
+      if (canvas === undefined) {
+        const found = ctx.layer?.(id)
+        canvas = isCanvasLayer(found) ? found : null
+        if (!canvas) ctx.warn(`${path(name)}: no canvas layer "${id}", nothing is painted.`)
+      }
+      return canvas && canvas.draws > 0 ? canvas.image : undefined
     }
-    return canvas && canvas.draws > 0 ? canvas.image : undefined
   }
+  const canvasImage = canvasSource(d.src, 'src')
+  const headCanvasImage = d.head === undefined ? undefined : canvasSource(d.head, 'head')
   let side: Side = FrontSide
   let active = false
   let hadFace = false
 
-  /** Shows instance `i` on face slot `face` (stable id `faceId`) this frame; false when it is not shown. */
+  /**
+   * Shows the head part of instance `i` on face slot `face` this frame; false when it is not shown. `num[0]`: the
+   * opacity of the face, 0 when it is not visible.
+   */
+  const placeHead = (i: number, face: number, faceId: number, frame: FrameContext): boolean => {
+    const asset = headSource!.choose(i, face, faceId) ?? headCanvasImage!()
+    const alpha = num[0]!
+    if (!asset || !(alpha > 0)) return false
+    const material = head!.place(i, face, frame)
+    if (!material) return false
+    material.setAsset(asset)
+    if (asset.frames) material.setFrame(headSource!.frameOf(asset))
+    material.params.x = alpha < 1 ? alpha : 1
+    headSource!.shown(asset)
+    return true
+  }
+
+  /**
+   * Shows instance `i` on face slot `face` (stable id `faceId`) this frame; false when it is not shown. `num[0]`: the
+   * opacity of the face, 0 when it is not visible.
+   */
   const place = (inst: Instance, i: number, face: number, faceId: number, frame: FrameContext): boolean => {
     // Chosen first, as for a sticker: a face gets its pick when it appears, shown or not.
     const asset = source.choose(i, face, faceId) ?? canvasImage()
-    if (!asset || !visible.evaluate(face)) return false
-    opacity.write(face, num, 0)
     const alpha = num[0]!
-    if (!(alpha > 0)) return false
+    if (!asset || !(alpha > 0)) return false
     const out = inst.positions.array as Float32Array
     if (!writeFaceMesh(frame.faces, face, out)) return false
     if (frame.mirrored) for (let v = 0; v < FACE_MESH_VERTICES; v++) out[v * 3] = -out[v * 3]!
@@ -231,6 +239,7 @@ export function createFaceTexture(decl: LayerDecl, ctx: LayerContext): FaceTextu
     kind: 'pass',
     stage: 'face',
     scene,
+    ...(head ? { headScene: head.scene, afterMorphs: head.pass } : {}),
     get active() {
       return active
     },
@@ -249,17 +258,25 @@ export function createFaceTexture(decl: LayerDecl, ctx: LayerContext): FaceTextu
       // Mirroring flips the winding of the mesh.
       side = frame.mirrored ? BackSide : FrontSide
       if (depthMaterial.side !== side) depthMaterial.side = side
-      source.begin(frame, selected > 0 ? slots[0]! : NO_FACE, selected > 0 && !hadFace)
+      const lead = selected > 0 ? slots[0]! : NO_FACE
+      source.begin(frame, lead, selected > 0 && !hadFace)
+      headSource?.begin(frame, lead, selected > 0 && !hadFace)
+      head?.begin(frame)
       active = false
       for (let i = 0; i < instances.length; i++) {
         const inst = instances[i]!
         const face = i < selected ? slots[i]! : -1
+        // `visible` and `opacity`, once for both parts; the assets are chosen whatever they give.
+        num[0] = 0
+        if (face >= 0 && visible.evaluate(face)) opacity.write(face, num, 0)
         const shown = face >= 0 && place(inst, i, face, ids[face]!, frame)
         inst.mesh.visible = shown
         inst.depth.visible = shown
         if (shown) active = true
+        if (head && !(face >= 0 && placeHead(i, face, ids[face]!, frame))) head.hide(i)
       }
       source.end(frame)
+      headSource?.end(frame)
       hadFace = selected > 0
     },
     render(pass: PassContext) {
@@ -272,9 +289,12 @@ export function createFaceTexture(decl: LayerDecl, ctx: LayerContext): FaceTextu
     },
     suspend() {
       source.suspend()
+      headSource?.suspend()
     },
     dispose() {
       source.dispose()
+      headSource?.dispose()
+      head?.dispose()
       for (const inst of instances) {
         inst.mesh.material.dispose()
         inst.geometry.dispose()
@@ -287,6 +307,6 @@ export function createFaceTexture(decl: LayerDecl, ctx: LayerContext): FaceTextu
 
 export const faceTextureLayerType: LayerTypeImpl = {
   type: 'faceTexture',
-  assets: stickerRefs,
+  assets: faceTextureRefs,
   create: (decl, ctx) => createFaceTexture(decl, ctx),
 }

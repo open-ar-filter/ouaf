@@ -1,9 +1,10 @@
-import { BackSide, FrontSide, LessEqualDepth, Texture, type BufferGeometry, type Mesh } from 'three'
+import { BackSide, FrontSide, LessEqualDepth, Matrix4, Texture, type BufferGeometry, type Mesh } from 'three'
 import { describe, expect, it } from 'vitest'
 import type { TParams } from '@ouaf/spec'
-import { FACE_MESH_VERTICES, writeFaceMesh } from '../src/anchoring/face-mesh.ts'
+import { FACE_MESH_TRIANGLES, FACE_MESH_VERTICES, FACE_OVAL, writeFaceMesh } from '../src/anchoring/face-mesh.ts'
 import { estimateFacePoses } from '../src/anchoring/face-pose.ts'
 import { FACE_MESH_UVS, FACE_TEXTURE_TRIANGLES } from '../src/anchoring/face-uv.ts'
+import { HEAD_UVS, HEAD_VERTICES, headTriangles, writeHeadMesh } from '../src/anchoring/head-uv.ts'
 import type { BindingDataSource } from '../src/bindings/index.ts'
 import type { AnchorProvider } from '../src/engine/anchor-provider.ts'
 import { bindingParams } from '../src/engine/filter.ts'
@@ -274,5 +275,197 @@ describe('faceTexture layer', () => {
     const alone = createFaceTexture({ type: 'faceTexture', src: { canvas: 'face-paint' } } as unknown as LayerDecl, ctx)
     alone.update(frameOf(faces, [7]))
     expect(shown(alone)).toEqual([])
+  })
+
+  describe('head', () => {
+    /** The head part's meshes: a textured head then a depth-only face and head per instance. */
+    const heads = (layer: FaceTextureLayer) => layer.headScene!.children.filter((_, i) => i % 2 === 0) as FaceMesh[]
+    const headDepths = (layer: FaceTextureLayer) => layer.headScene!.children.filter((_, i) => i % 2 === 1) as Mesh[]
+    const headsShown = (layer: FaceTextureLayer) => heads(layer).filter((m) => m.visible).map((m) => m.material.asset)
+
+    it('is a second pass, after the morphs, with its own assets; a layer without `head` has none', () => {
+      const [paint, fur] = [asset('image', 512, 512), asset('image', 256, 256)]
+      expect(faceTextureLayerType.assets!({ type: 'faceTexture', src: 'paint', head: 'fur' })).toEqual(['paint', 'fur'])
+      expect(faceTextureLayerType.assets!({ type: 'faceTexture', src: { pick: ['a', 'b'] }, head: { pick: ['c', 'd'] } })).toEqual(['a', 'b', 'c', 'd'])
+      expect(faceTextureLayerType.assets!({ type: 'faceTexture', src: 'paint', head: { canvas: 'c' } })).toEqual(['paint'])
+      const plain = createFaceTexture({ type: 'faceTexture', src: 'paint' } as LayerDecl, context({ paint }))
+      expect([plain.afterMorphs, plain.headScene]).toEqual([undefined, undefined])
+      plain.dispose()
+
+      const layer = createFaceTexture({ type: 'faceTexture', src: 'paint', head: 'fur', blend: 'multiply' } as LayerDecl, context({ paint, fur }))
+      const pass = layer.afterMorphs!
+      expect([pass.kind, pass.stage, pass.active]).toEqual(['pass', 'warp', false])
+      // The head mesh after the face mesh in one buffer: the textured mesh draws the head, the depth-only one both.
+      const geometry = heads(layer)[0]!.geometry
+      expect([...geometry.index!.array]).toEqual([...headTriangles(FACE_MESH_VERTICES)])
+      const depth = headDepths(layer)[0]!.geometry
+      expect(depth.getAttribute('position')).toBe(geometry.getAttribute('position'))
+      expect(depth.index!.array.length).toBe(FACE_MESH_TRIANGLES.length + headTriangles().length)
+      expect([...depth.index!.array.subarray(0, FACE_MESH_TRIANGLES.length)]).toEqual([...FACE_MESH_TRIANGLES]) // closed: no eyes, no mouth
+      const uv = geometry.getAttribute('uv').array
+      expect(uv.length).toBe((FACE_MESH_VERTICES + HEAD_VERTICES) * 2)
+      for (const i of [0, 40, HEAD_VERTICES - 1]) {
+        expect([uv[(FACE_MESH_VERTICES + i) * 2], 1 - uv[(FACE_MESH_VERTICES + i) * 2 + 1]!]).toEqual([HEAD_UVS[2 * i], expect.closeTo(HEAD_UVS[2 * i + 1]!, 6)])
+      }
+      expect(heads(layer)[0]!.material.depthFunc).toBe(LessEqualDepth)
+      expect(heads(layer)[0]!.material.blendDst).toBe(textured(layer)[0]!.material.blendDst) // the layer's `blend`
+      pass.update({} as FrameContext)
+      pass.dispose()
+      layer.dispose()
+    })
+
+    it('paints each selected face, from its contour to the back of the head, mirrored like it', () => {
+      const [paint, fur] = [asset('image', 512, 512), asset('image', 256, 256)]
+      const layer = createFaceTexture({ type: 'faceTexture', src: 'paint', head: 'fur' } as LayerDecl, context({ paint, fur }))
+      const faces = facesOf(2)
+      const frame = frameOf(faces, [5, 9])
+      layer.update(frame)
+      expect(headsShown(layer)).toEqual([fur, fur])
+      expect(heads(layer)[2]!.visible).toBe(false)
+      expect(headDepths(layer).map((m) => m.visible)).toEqual([true, true, false])
+      expect(layer.afterMorphs!.active).toBe(true)
+      const face = new Float32Array(FACE_MESH_VERTICES * 3)
+      const expected = new Float32Array(HEAD_VERTICES * 3)
+      for (const slot of [0, 1]) {
+        const positions = heads(layer)[slot]!.geometry.getAttribute('position').array as Float32Array
+        expect(writeFaceMesh(faces, slot, face)).toBe(true)
+        expect([...positions.subarray(0, face.length)]).toEqual([...face])
+        const head = new Matrix4()
+        frame.anchors.face(slot, 'head', 'rigid', head)
+        writeHeadMesh(face, head.elements, expected)
+        expect([...positions.subarray(face.length)]).toEqual([...expected])
+        // Ring 0 is the contour of the face: the two parts share it.
+        expect([...positions.subarray(face.length, face.length + 3)]).toEqual([...face.subarray(FACE_OVAL[0]! * 3, FACE_OVAL[0]! * 3 + 3)])
+        expect(heads(layer)[slot]!.material.side).toBe(FrontSide)
+      }
+      expect((headDepths(layer)[0]!.material as { side: number }).side).toBe(FrontSide)
+
+      // Mirrored: the face is flipped like the anchors, and the winding with it.
+      layer.update(frameOf(faces, [5, 9], 0, true))
+      const mirrored = heads(layer)[0]!.geometry.getAttribute('position').array as Float32Array
+      writeFaceMesh(faces, 0, face)
+      expect(mirrored[0]).toBe(-face[0]!)
+      expect(heads(layer)[0]!.material.side).toBe(BackSide)
+      expect((headDepths(layer)[0]!.material as { side: number }).side).toBe(BackSide)
+
+      // No face: nothing to draw, the pass is skipped.
+      faces.count = 0
+      layer.update(frameOf(faces, []))
+      expect(headsShown(layer)).toEqual([])
+      expect([layer.active, layer.afterMorphs!.active]).toEqual([false, false])
+      layer.dispose()
+    })
+
+    it('starts on the face as drawn when a morph moves it', () => {
+      const [paint, fur] = [asset('image', 512, 512), asset('image', 256, 256)]
+      const layer = createFaceTexture({ type: 'faceTexture', src: 'paint', head: 'fur' } as LayerDecl, context({ paint, fur }))
+      const faces = facesOf(1)
+      const tracked = new Float32Array(FACE_MESH_VERTICES * 3)
+      writeFaceMesh(faces, 0, tracked)
+      // The drawn mesh is given as displayed: it is not mirrored again.
+      const drawn = tracked.map((v, i) => (i % 3 === 0 ? v * 1.1 : v))
+      const frame = { ...frameOf(faces, [5], 0, true), drawnMesh: (face: number) => (face === 0 ? drawn : undefined) }
+      layer.update(frame)
+      const positions = heads(layer)[0]!.geometry.getAttribute('position').array as Float32Array
+      expect([...positions.subarray(0, drawn.length)]).toEqual([...drawn])
+      expect([...positions.subarray(drawn.length, drawn.length + 3)]).toEqual([...drawn.subarray(FACE_OVAL[0]! * 3, FACE_OVAL[0]! * 3 + 3)])
+      // The face part stays on the tracked face (the morphs carry it).
+      const facePositions = textured(layer)[0]!.geometry.getAttribute('position').array as Float32Array
+      expect(facePositions[0]).toBe(-tracked[0]!)
+      layer.dispose()
+    })
+
+    it('shares `visible`, `opacity`, `faces` and the playback with the face part; its image is chosen like `src`', () => {
+      const sheet = asset('spritesheet', 400, 200, { width: 100, height: 100, frames: { cols: 4, rows: 2, count: 8, fps: 10 } })
+      const [paint, a, b] = [asset('image', 512, 512), asset('image', 64, 64), asset('image', 64, 64)]
+      const ctx = context({ paint, sheet, a, b })
+      const faces = facesOf(3)
+      const layer = createFaceTexture(
+        { type: 'faceTexture', src: 'paint', head: 'sheet', faces: 2, opacity: { bind: 'face.index', range: [0, 1], to: [0.5, 0] } } as LayerDecl,
+        ctx,
+      )
+      layer.update(frameOf(faces, [1, 2, 3], 0))
+      // Two faces selected; the second has opacity 0: neither of its parts is shown.
+      expect(shown(layer)).toEqual([paint])
+      expect(headsShown(layer)).toEqual([sheet])
+      expect(heads(layer)[0]!.material.params.x).toBe(0.5)
+      layer.update(frameOf(faces, [1, 2, 3], 0.25))
+      expect(heads(layer)[0]!.material.uniforms.uRect!.value.toArray()).toEqual([0.5, 0, 0.25, 0.5]) // frame 2 of the sheet
+      layer.dispose()
+
+      const picked = createFaceTexture({ type: 'faceTexture', src: 'paint', head: { pick: ['a', 'b'] }, visible: false } as LayerDecl, ctx)
+      picked.update(frameOf(faces, [1, 2, 3]))
+      expect(headsShown(picked)).toEqual([])
+      picked.dispose()
+      const byFace = createFaceTexture({ type: 'faceTexture', src: 'paint', head: { pick: ['a', 'b'] } } as LayerDecl, ctx)
+      byFace.update(frameOf(faces, [1, 2, 3]))
+      expect(headsShown(byFace)).toEqual([a, b, a])
+      byFace.suspend!()
+      byFace.dispose()
+    })
+
+    it('leaves out a face without usable landmarks or without a head anchor', () => {
+      const [paint, fur] = [asset('image', 512, 512), asset('image', 256, 256)]
+      const layer = createFaceTexture({ type: 'faceTexture', src: 'paint', head: 'fur' } as LayerDecl, context({ paint, fur }))
+      const faces = facesOf(2)
+      faces.matrices.fill(0, 0, 16) // no pose for face 0
+      layer.update(frameOf(faces, [5, 9]))
+      expect(heads(layer).map((m) => m.visible)).toEqual([false, true, false])
+      const good = facesOf(1)
+      const frame = frameOf(good, [5])
+      frame.anchors = { ...frame.anchors, face: () => false }
+      layer.update(frame)
+      expect(headsShown(layer)).toEqual([])
+      expect(shown(layer)).toEqual([paint]) // the face part does not need the anchor
+      layer.dispose()
+    })
+
+    it('head { canvas } paints the image the script draws; the face part may be another canvas', () => {
+      const warnings: string[] = []
+      const ctx = context({ paint: asset('image', 64, 64) })
+      const canvas = createCanvasLayer({ type: 'canvas', id: 'fur', width: 64, height: 64, display: false } as LayerDecl, ctx)
+      const layerCtx: LayerContext = { ...ctx, warn: (m) => void warnings.push(m), layer: (id) => (id === 'fur' ? canvas : undefined) }
+      const layer = createFaceTexture({ type: 'faceTexture', src: 'paint', head: { canvas: 'fur' } } as unknown as LayerDecl, layerCtx)
+      const faces = facesOf(1)
+      layer.update(frameOf(faces, [7]))
+      expect(headsShown(layer)).toEqual([]) // not drawn yet
+      canvas.setImage(new Uint8ClampedArray(64 * 64 * 4))
+      layer.update(frameOf(faces, [7]))
+      expect(headsShown(layer)).toEqual([canvas.image])
+      expect(warnings).toEqual([])
+      layer.dispose()
+      const missing = createFaceTexture({ id: 'p', type: 'faceTexture', src: 'paint', head: { canvas: 'nope' } } as unknown as LayerDecl, layerCtx)
+      missing.update(frameOf(faces, [7]))
+      missing.update(frameOf(faces, [7]))
+      expect(warnings).toEqual(['layer "p".head: no canvas layer "nope", nothing is painted.'])
+      missing.dispose()
+      canvas.dispose()
+      expect(() => createFaceTexture({ type: 'faceTexture', src: 'paint', head: 'fx' } as LayerDecl, context({ paint: asset('image', 8, 8), fx: 'shader' }))).toThrow(
+        'asset "fx" is not an image, spritesheet or video',
+      )
+    })
+
+    it('allocates nothing per frame', () => {
+      const sheet = asset('spritesheet', 400, 200, { width: 100, height: 100, frames: { cols: 4, rows: 2, count: 8, fps: 12 } })
+      const ctx = context({ sheet, a: asset('image', 64, 64) })
+      const layer = createFaceTexture({ type: 'faceTexture', src: 'a', head: { pick: ['a', 'sheet'] }, opacity: { bind: 'face.index', range: [0, 3], to: [1, 0.5] } } as LayerDecl, ctx)
+      const all = facesOf(3)
+      const frame = frameOf(all, [1, 2, 3])
+      const drawn = new Float32Array(FACE_MESH_VERTICES * 3)
+      writeFaceMesh(all, 0, drawn)
+      frame.drawnMesh = (face) => (face === 0 ? drawn : undefined)
+      const state = new Float64Array(2) // time, frame
+      const render = () => {
+        state[0]! += 0.033
+        frame.time = state[0]!
+        frame.now = state[0]! * 1000
+        all.count = 1 + (state[1]!++ % 3)
+        frame.mirrored = all.count === 2
+        layer.update(frame)
+      }
+      expect(bytesPerCall(render, { warmup: 5_000 })).toBeLessThan(1)
+      expect(layer.afterMorphs!.active).toBe(true)
+      layer.dispose()
+    })
   })
 })

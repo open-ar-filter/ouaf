@@ -177,13 +177,22 @@ export const FaceTextureLayer = layerType(
       }),
       'image',
     ),
+    head: Type.Optional(
+      Content(
+        Type.Union([AssetRef, AssetPick, CanvasSource], {
+          description:
+            'Second image, painted on the head beyond the face (forehead to the back of the head), laid out on the head UV template (docs/spec/head-uv-template.svg). Same forms as "src".',
+        }),
+        'image',
+      ),
+    ),
     blend: Type.Optional(Blend),
     faces: Type.Optional(FacesSelector),
     loop: Type.Optional(Type.Boolean({ default: true, description: 'Video / spritesheet: loop playback.' })),
     autoplay: Type.Optional(Type.Boolean({ default: true })),
     rate: Type.Optional(Bindable(Type.Number({ minimum: 0, maximum: 4, default: 1, description: 'Playback rate.' }))),
   },
-  'Image painted on the face (makeup, face paint, masks), following its expressions. The eyes and the inside of the mouth are never painted.',
+  'Image painted on the face (makeup, face paint, masks), following its expressions; with "head", a second image on the rest of the head. The eyes and the inside of the mouth are never painted.',
 )
 
 /** Schema of the `warp` layer (spec §7). */
