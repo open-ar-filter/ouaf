@@ -4,7 +4,9 @@ import { FACE_OVAL } from '../src/anchoring/face-mesh.ts'
 import { FACE_MESH_UVS } from '../src/anchoring/face-uv.ts'
 import { HEAD_CENTER, HEAD_RADII, writeHeadSkirt } from '../src/anchoring/head-skirt.ts'
 import {
+  HEAD_COLUMNS,
   HEAD_RINGS,
+  HEAD_SUBDIVISIONS,
   HEAD_UVS,
   HEAD_UV_FACE_CENTER,
   HEAD_UV_FACE_SCALE,
@@ -93,22 +95,32 @@ describe('head mesh (faceTexture head)', () => {
   writeHeadMesh(CANONICAL_MESH, frame(1, [0, 0, 0]), positions)
 
   it('starts on the contour of the face and ends at the back pole', () => {
-    expect(HEAD_VERTICES).toBe(N * (HEAD_RINGS + 1))
-    for (let i = 0; i < N; i++) {
-      expect(at(positions, i)).toEqual(at(CANONICAL_MESH, FACE_OVAL[i]!))
-      expect(at(positions, HEAD_RINGS * N + i)[2]).toBeCloseTo(HEAD_CENTER[2] - HEAD_RADII[2], 5)
+    expect(HEAD_COLUMNS).toBe(N * HEAD_SUBDIVISIONS)
+    expect(HEAD_VERTICES).toBe(HEAD_COLUMNS * (HEAD_RINGS + 1))
+    for (let c = 0; c < HEAD_COLUMNS; c++) {
+      // Ring 0: the contour vertices, and points on the straight edges between them (the edges of the face mesh).
+      const i = Math.floor(c / HEAD_SUBDIVISIONS)
+      const s = c / HEAD_SUBDIVISIONS - i
+      const a = at(CANONICAL_MESH, FACE_OVAL[i]!)
+      const b = at(CANONICAL_MESH, FACE_OVAL[(i + 1) % N]!)
+      const p = at(positions, c)
+      for (let k = 0; k < 3; k++) expect(p[k]).toBeCloseTo(a[k]! + (b[k]! - a[k]!) * s, 5)
+      if (s === 0) expect(p).toEqual(a)
+      expect(at(positions, HEAD_RINGS * HEAD_COLUMNS + c)[2]).toBeCloseTo(HEAD_CENTER[2] - HEAD_RADII[2], 5)
     }
     // After the face mesh in one buffer, as the layer writes it.
     const both = new Float32Array(CANONICAL_MESH.length + HEAD_VERTICES * 3)
     both.set(CANONICAL_MESH)
     expect(writeHeadMesh(both, frame(1, [0, 0, 0]), both, CANONICAL_MESH.length / 3)).toBe(true)
     expect([...both.subarray(CANONICAL_MESH.length)]).toEqual([...positions])
-    expect(writeHeadMesh(CANONICAL_MESH, new Array(16).fill(0), new Float32Array(HEAD_VERTICES * 3))).toBe(false)
+    const untouched = new Float32Array(HEAD_VERTICES * 3).fill(7)
+    expect(writeHeadMesh(CANONICAL_MESH, new Array(16).fill(0), untouched)).toBe(false)
+    expect(untouched.every((v) => v === 7)).toBe(true)
   })
 
   it('is wound like the face mesh: every triangle faces away from the head', () => {
     const triangles = headTriangles()
-    expect(triangles.length).toBe(N * (2 * HEAD_RINGS - 1) * 3)
+    expect(triangles.length).toBe(HEAD_COLUMNS * (2 * HEAD_RINGS - 1) * 3)
     expect(Math.max(...triangles)).toBe(HEAD_VERTICES - 1)
     expect([...headTriangles(468)]).toEqual([...triangles].map((v) => v + 468))
     for (let t = 0; t < triangles.length; t += 3) {
@@ -130,9 +142,9 @@ describe('head mesh (faceTexture head)', () => {
       }
     }
     const open = [...edges].filter(([, n]) => n === 1).map(([key]) => key.split(',').map(Number))
-    expect(open.filter(([p, q]) => p! < N && q! < N)).toHaveLength(N)
-    expect(open.filter(([, q]) => q! >= HEAD_RINGS * N)).toHaveLength(2 * N)
-    expect(open).toHaveLength(3 * N)
+    expect(open.filter(([p, q]) => p! < HEAD_COLUMNS && q! < HEAD_COLUMNS)).toHaveLength(HEAD_COLUMNS)
+    expect(open.filter(([, q]) => q! >= HEAD_RINGS * HEAD_COLUMNS)).toHaveLength(2 * HEAD_COLUMNS)
+    expect(open).toHaveLength(3 * HEAD_COLUMNS)
     expect(Math.max(...edges.values())).toBe(2)
   })
 
@@ -141,13 +153,16 @@ describe('head mesh (faceTexture head)', () => {
     for (let i = 0; i < N; i++) {
       const fu = FACE_MESH_UVS[FACE_OVAL[i]! * 2]!
       const fv = FACE_MESH_UVS[FACE_OVAL[i]! * 2 + 1]!
-      expect(HEAD_UVS[i * 2]).toBeCloseTo(0.5 + (fu - HEAD_UV_FACE_CENTER[0]) * HEAD_UV_FACE_SCALE, 6)
-      expect(HEAD_UVS[i * 2 + 1]).toBeCloseTo(0.5 + (fv - HEAD_UV_FACE_CENTER[1]) * HEAD_UV_FACE_SCALE, 6)
+      const c = i * HEAD_SUBDIVISIONS
+      expect(HEAD_UVS[c * 2]).toBeCloseTo(0.5 + (fu - HEAD_UV_FACE_CENTER[0]) * HEAD_UV_FACE_SCALE, 6)
+      expect(HEAD_UVS[c * 2 + 1]).toBeCloseTo(0.5 + (fv - HEAD_UV_FACE_CENTER[1]) * HEAD_UV_FACE_SCALE, 6)
+    }
+    for (let c = 0; c < HEAD_COLUMNS; c++) {
       let last = 0
       for (let j = 0; j <= HEAD_RINGS; j++) {
-        const u = HEAD_UVS[(j * N + i) * 2]!
-        const v = HEAD_UVS[(j * N + i) * 2 + 1]!
-        expect(u).toBe(Math.fround(headUv(i, j / HEAD_RINGS, 0)))
+        const u = HEAD_UVS[(j * HEAD_COLUMNS + c) * 2]!
+        const v = HEAD_UVS[(j * HEAD_COLUMNS + c) * 2 + 1]!
+        expect(u).toBe(Math.fround(headUv(c / HEAD_SUBDIVISIONS, j / HEAD_RINGS, 0)))
         expect(u).toBeGreaterThanOrEqual(0)
         expect(u).toBeLessThanOrEqual(1)
         expect(v).toBeGreaterThanOrEqual(0)
@@ -155,7 +170,7 @@ describe('head mesh (faceTexture head)', () => {
         // Straight spokes away from the centre, at a constant pace.
         const r = Math.hypot(u - 0.5, v - 0.5)
         expect(r).toBeGreaterThan(last)
-        if (j > 0) expect(r - last).toBeCloseTo((0.5 - Math.hypot(HEAD_UVS[i * 2]! - 0.5, HEAD_UVS[i * 2 + 1]! - 0.5)) / HEAD_RINGS, 5)
+        if (j > 0) expect(r - last).toBeCloseTo((0.5 - Math.hypot(HEAD_UVS[c * 2]! - 0.5, HEAD_UVS[c * 2 + 1]! - 0.5)) / HEAD_RINGS, 5)
         last = r
       }
       expect(last).toBeCloseTo(0.5, 5)

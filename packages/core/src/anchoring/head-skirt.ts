@@ -46,6 +46,26 @@ export function writeHeadSkirt(
   out: Float32Array,
   offset: number,
 ): boolean {
+  return writeSkirt(mesh, FACE_OVAL, 0, CONTOUR, head, rings, steps, eased, out, offset)
+}
+
+/**
+ * The skirt from any line of points round the face (`writeHeadSkirt` reads the contour vertices of the face mesh):
+ * `count` points read from `start`, point `i` at vertex `indices[i]` or, without `indices`, at vertex `first + i` (3
+ * floats each, in the objects camera space, as displayed). Rings of `count` points, as `writeHeadSkirt` writes them.
+ */
+export function writeSkirt(
+  start: ArrayLike<number>,
+  indices: ArrayLike<number> | null,
+  first: number,
+  count: number,
+  head: ArrayLike<number>,
+  rings: number,
+  steps: number,
+  eased: boolean,
+  out: Float32Array,
+  offset: number,
+): boolean {
   // The head frame: columns 0–2 are its axes times the face unit (cm), column 3 its origin.
   const ax = head[0]!, ay = head[1]!, az = head[2]!
   const bx = head[4]!, by = head[5]!, bz = head[6]!
@@ -54,9 +74,9 @@ export function writeHeadSkirt(
   const unit2 = ax * ax + ay * ay + az * az
   if (!(unit2 > 1e-12)) return false
   // Ellipsoid coordinates: polar angle α from the front pole, longitude θ around the head's z axis.
-  for (let i = 0; i < CONTOUR; i++) {
-    const o = FACE_OVAL[i]! * 3
-    const dx = mesh[o]! - tx, dy = mesh[o + 1]! - ty, dz = mesh[o + 2]! - tz
+  for (let i = 0; i < count; i++) {
+    const o = (indices ? indices[i]! : first + i) * 3
+    const dx = start[o]! - tx, dy = start[o + 1]! - ty, dz = start[o + 2]! - tz
     // Head frame (face units), then the ellipsoid's unit sphere.
     const qx = ((ax * dx + ay * dy + az * dz) / unit2 - CX) / RX
     const qy = ((bx * dx + by * dy + bz * dz) / unit2 - CY) / RY
@@ -75,7 +95,7 @@ export function writeHeadSkirt(
       const lx = CX + RX * s * cosT
       const ly = CY + RY * s * sinT
       const lz = CZ + RZ * Math.cos(a) * rho
-      const v = (offset + (j - 1) * CONTOUR + i) * 3
+      const v = (offset + (j - 1) * count + i) * 3
       out[v] = tx + ax * lx + bx * ly + cx * lz
       out[v + 1] = ty + ay * lx + by * ly + cy * lz
       out[v + 2] = tz + az * lx + bz * ly + cz * lz

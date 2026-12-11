@@ -40,7 +40,7 @@ import {
   type Side,
   type Texture,
 } from 'three'
-import { FACE_MESH_VERTICES, writeFaceMesh } from '../../anchoring/face-mesh.ts'
+import { FACE_MESH_VERTICES, FACE_OVAL, writeFaceMesh } from '../../anchoring/face-mesh.ts'
 import { FACE_MESH_UVS, FACE_TEXTURE_TRIANGLES } from '../../anchoring/face-uv.ts'
 import { NO_FACE, compileBinding, compileNumberBinding, type CompiledBinding, type NumberBinding } from '../../bindings/index.ts'
 import { FULLSCREEN_VERTEX } from '../../engine/compositor.ts'
@@ -62,6 +62,73 @@ import { COPY_FRAGMENT, DEPTH_FRAGMENT, DEPTH_PUSH, DEPTH_VERTEX } from './shade
  * (v up), and the template's v already runs down like the textures, so v is flipped here once more.
  */
 const UVS: Float32Array = FACE_MESH_UVS.map((value, i) => (i % 2 === 1 ? 1 - value : value))
+
+/**
+ * The margin of the face part when the layer has a `head`, as a fraction of the distance from the middle of the face
+ * to its contour (≈ 3 px on a face 300 px high). The morph pass redraws the face by reading the image at the
+ * tracked contour: without a margin, it reads the skin just outside the face mesh there, and the face would be drawn
+ * with a thin line of skin along its contour, between the face and the head (painted after the morphs, around the
+ * face, over the margin). With a `head`, the face part is drawn up to that margin beyond its contour, with the
+ * texture's colours on the contour.
+ */
+export const FACE_TEXTURE_MARGIN = 0.02
+const CONTOUR = FACE_OVAL.length
+/** Texture coordinates of the face mesh with the margin: the contour's again, for the vertices of the margin. */
+const MARGIN_UVS: Float32Array = (() => {
+  const out = new Float32Array((FACE_MESH_VERTICES + CONTOUR) * 2)
+  out.set(UVS)
+  for (let i = 0; i < CONTOUR; i++) {
+    out[(FACE_MESH_VERTICES + i) * 2] = UVS[FACE_OVAL[i]! * 2]!
+    out[(FACE_MESH_VERTICES + i) * 2 + 1] = UVS[FACE_OVAL[i]! * 2 + 1]!
+  }
+  return out
+})()
+/**
+ * Triangles of the face mesh with the margin: a band from each contour edge to the margin's vertices, wound like the
+ * face triangle on the other side of that edge (which runs it the other way).
+ */
+const MARGIN_TRIANGLES: Uint16Array = (() => {
+  const t = FACE_TEXTURE_TRIANGLES
+  const edges = new Set<number>()
+  for (let k = 0; k < t.length; k += 3) {
+    for (let e = 0; e < 3; e++) edges.add(t[k + e]! * 65536 + t[k + ((e + 1) % 3)]!)
+  }
+  const out = new Uint16Array(t.length + CONTOUR * 6)
+  out.set(t)
+  let k = t.length
+  for (let i = 0; i < CONTOUR; i++) {
+    const n = (i + 1) % CONTOUR
+    // The band runs the edge from p to q, the opposite of the face triangle.
+    const forward = edges.has(FACE_OVAL[i]! * 65536 + FACE_OVAL[n]!)
+    const [p, q] = forward ? [n, i] : [i, n]
+    for (const v of [FACE_OVAL[p]!, FACE_OVAL[q]!, FACE_MESH_VERTICES + q, FACE_OVAL[p]!, FACE_MESH_VERTICES + q, FACE_MESH_VERTICES + p]) out[k++] = v
+  }
+  return out
+})()
+
+/**
+ * Writes the vertices of the margin after the face mesh in `out` (camera space): each contour vertex moved away from
+ * the middle of the contour by `FACE_TEXTURE_MARGIN` of its distance to it.
+ */
+function writeMargin(out: Float32Array): void {
+  let cx = 0, cy = 0, cz = 0
+  for (let i = 0; i < CONTOUR; i++) {
+    const o = FACE_OVAL[i]! * 3
+    cx += out[o]!
+    cy += out[o + 1]!
+    cz += out[o + 2]!
+  }
+  cx /= CONTOUR
+  cy /= CONTOUR
+  cz /= CONTOUR
+  for (let i = 0; i < CONTOUR; i++) {
+    const o = FACE_OVAL[i]! * 3
+    const m = (FACE_MESH_VERTICES + i) * 3
+    out[m] = out[o]! + (out[o]! - cx) * FACE_TEXTURE_MARGIN
+    out[m + 1] = out[o + 1]! + (out[o + 1]! - cy) * FACE_TEXTURE_MARGIN
+    out[m + 2] = out[o + 2]! + (out[o + 2]! - cz) * FACE_TEXTURE_MARGIN
+  }
+}
 
 /** One face mesh: the textured mesh and its depth-only copy, sharing one geometry. */
 interface Instance {
@@ -107,8 +174,10 @@ export function createFaceTexture(decl: LayerDecl, ctx: LayerContext): FaceTextu
 
   // Meshes: one per instance, drawn in the objects camera space (positions written every frame).
   const scene = new Scene()
-  const uv = new BufferAttribute(UVS, 2)
-  const index = new BufferAttribute(FACE_TEXTURE_TRIANGLES, 1)
+  const margin = d.head !== undefined
+  const vertices = margin ? FACE_MESH_VERTICES + CONTOUR : FACE_MESH_VERTICES
+  const uv = new BufferAttribute(margin ? MARGIN_UVS : UVS, 2)
+  const index = new BufferAttribute(margin ? MARGIN_TRIANGLES : FACE_TEXTURE_TRIANGLES, 1)
   const depthMaterial = new RawShaderMaterial({
     glslVersion: GLSL3,
     vertexShader: DEPTH_VERTEX,
@@ -123,7 +192,7 @@ export function createFaceTexture(decl: LayerDecl, ctx: LayerContext): FaceTextu
   const count = instanceCount(faces, ctx.maxFaces)
   const instances: Instance[] = []
   for (let i = 0; i < count; i++) {
-    const positions = new BufferAttribute(new Float32Array(FACE_MESH_VERTICES * 3), 3).setUsage(DynamicDrawUsage)
+    const positions = new BufferAttribute(new Float32Array(vertices * 3), 3).setUsage(DynamicDrawUsage)
     const geometry = new BufferGeometry()
     geometry.setAttribute('position', positions)
     geometry.setAttribute('uv', uv)
@@ -225,6 +294,7 @@ export function createFaceTexture(decl: LayerDecl, ctx: LayerContext): FaceTextu
     const out = inst.positions.array as Float32Array
     if (!writeFaceMesh(frame.faces, face, out)) return false
     if (frame.mirrored) for (let v = 0; v < FACE_MESH_VERTICES; v++) out[v * 3] = -out[v * 3]!
+    if (margin) writeMargin(out)
     inst.positions.needsUpdate = true
     const material = inst.mesh.material
     material.setAsset(asset)

@@ -20,7 +20,7 @@ import { FACE_OVAL } from '../src/anchoring/face-mesh.ts'
 import { CANONICAL_MESH } from '../src/anchoring/canonical-mesh.ts'
 import { FACE_HOLES, FACE_MESH_UVS, FACE_TEXTURE_TRIANGLES } from '../src/anchoring/face-uv.ts'
 import { HEAD_CENTER, HEAD_RADII } from '../src/anchoring/head-skirt.ts'
-import { HEAD_RINGS, HEAD_UV_FACE_CENTER, HEAD_UV_FACE_SCALE, headUv } from '../src/anchoring/head-uv.ts'
+import { HEAD_UV_FACE_CENTER, HEAD_UV_FACE_SCALE, headUv } from '../src/anchoring/head-uv.ts'
 
 /** Side of the template, in pixels (the texture may have any square size: it is stretched to the mesh). */
 export const TEMPLATE_SIZE = 1024
@@ -153,7 +153,8 @@ export function headUvTemplateSvg(): string {
   const n = FACE_OVAL.length
   let mesh = ''
   for (let i = 0; i < n; i++) mesh += `M${headPoint(i, 0)}L${headPoint(i, 1)}`
-  for (let j = 1; j < HEAD_RINGS; j++) mesh += headRing(() => j / HEAD_RINGS)
+  // A grid line every 1/12 of the meridians (the mesh has more rings than the template needs to show).
+  for (let j = 1; j < 12; j++) mesh += headRing(() => j / 12)
   const features = [FEATURE_CONTOURS.lips, FEATURE_CONTOURS.rightEyebrow, FEATURE_CONTOURS.leftEyebrow, FACE_HOLES.rightEye, FACE_HOLES.leftEye]
     .map((c) => `    <path d="${faceInHead(c)}"/>`)
     .join('\n')

@@ -12,7 +12,7 @@ import type { FrameContext, LayerContext, LayerDecl } from '../src/engine/layer-
 import { createFaceFrame, type FaceFrame } from '../src/face.ts'
 import { faceTexturePlugin } from '../src/layers/face-texture/index.ts'
 import { createCanvasLayer } from '../src/layers/canvas/layer.ts'
-import { createFaceTexture, faceTextureLayerType, type FaceTextureLayer } from '../src/layers/face-texture/layer.ts'
+import { createFaceTexture, FACE_TEXTURE_MARGIN, faceTextureLayerType, type FaceTextureLayer } from '../src/layers/face-texture/layer.ts'
 import { createStickerAsset, type StickerAsset } from '../src/layers/sticker/assets.ts'
 import type { StickerMaterial } from '../src/layers/sticker/material.ts'
 import { ParamStore } from '../src/params/index.ts'
@@ -312,6 +312,52 @@ describe('faceTexture layer', () => {
       pass.update({} as FrameContext)
       pass.dispose()
       layer.dispose()
+    })
+
+    it('draws the face part a little beyond its contour, under the head, wound like the face', () => {
+      const [paint, fur] = [asset('image', 512, 512), asset('image', 256, 256)]
+      const layer = createFaceTexture({ type: 'faceTexture', src: 'paint', head: 'fur' } as LayerDecl, context({ paint, fur }))
+      const faces = facesOf(1)
+      layer.update(frameOf(faces, [5]))
+      const geometry = textured(layer)[0]!.geometry
+      const positions = geometry.getAttribute('position').array as Float32Array
+      const uvs = geometry.getAttribute('uv').array as Float32Array
+      const index = [...geometry.index!.array]
+      const N = FACE_OVAL.length
+      expect(positions.length).toBe((FACE_MESH_VERTICES + N) * 3)
+      expect(index.slice(0, FACE_TEXTURE_TRIANGLES.length)).toEqual([...FACE_TEXTURE_TRIANGLES])
+      expect(index.length).toBe(FACE_TEXTURE_TRIANGLES.length + N * 6)
+      // Each margin vertex: its contour vertex pushed away from the middle of the contour, with its texture coordinates.
+      const centre = [0, 1, 2].map((d) => FACE_OVAL.reduce((sum, v) => sum + positions[v * 3 + d]!, 0) / N)
+      for (let i = 0; i < N; i++) {
+        const v = FACE_OVAL[i]!
+        const m = FACE_MESH_VERTICES + i
+        for (let d = 0; d < 3; d++) {
+          expect(positions[m * 3 + d]).toBeCloseTo(positions[v * 3 + d]! + (positions[v * 3 + d]! - centre[d]!) * FACE_TEXTURE_MARGIN, 4)
+        }
+        expect([uvs[m * 2], uvs[m * 2 + 1]]).toEqual([uvs[v * 2], uvs[v * 2 + 1]])
+      }
+      // Every edge of the mesh with the margin is run once each way (inside) or once (its outer border): one
+      // orientation, so the band is not culled where the face is drawn.
+      const runs = new Map<string, number>()
+      for (let k = 0; k < index.length; k += 3) {
+        for (let e = 0; e < 3; e++) {
+          const key = `${index[k + e]},${index[k + ((e + 1) % 3)]}`
+          runs.set(key, (runs.get(key) ?? 0) + 1)
+        }
+      }
+      expect([...runs.values()].every((n) => n === 1)).toBe(true)
+      for (let i = 0; i < N; i++) {
+        const [a, b] = [FACE_OVAL[i]!, FACE_OVAL[(i + 1) % N]!]
+        expect(runs.has(`${a},${b}`) && runs.has(`${b},${a}`)).toBe(true)
+      }
+      // Without a head, the face part stops on its contour.
+      const plain = createFaceTexture({ type: 'faceTexture', src: 'paint' } as LayerDecl, context({ paint }))
+      plain.update(frameOf(faces, [5]))
+      expect(textured(plain)[0]!.geometry.getAttribute('position').array.length).toBe(FACE_MESH_VERTICES * 3)
+      expect([...textured(plain)[0]!.geometry.index!.array]).toEqual([...FACE_TEXTURE_TRIANGLES])
+      layer.dispose()
+      plain.dispose()
     })
 
     it('paints each selected face, from its contour to the back of the head, mirrored like it', () => {
