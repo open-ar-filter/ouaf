@@ -13,7 +13,7 @@ permissions:
 
 env:
   # The Playwright version of the image the browser jobs run in (their `container.image`, which cannot read this).
-  PLAYWRIGHT_IMAGE_VERSION: 1.65.1
+  PLAYWRIGHT_IMAGE_VERSION: 1.65.2
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -99,7 +99,7 @@ jobs:
     # `--security-opt seccomp=unconfined`: Docker's default seccomp profile blocks the user namespaces of Chromium's
     # sandbox, which `ouaf preview` and `ouaf validate` require here (#226).
     container:
-      image: mcr.microsoft.com/playwright:v1.65.1-noble
+      image: mcr.microsoft.com/playwright:v1.65.2-noble
       options: --user 1001 --ipc=host --security-opt seccomp=unconfined
     # `ouaf preview` (preview.spec.ts) and the GLSL compilation of `ouaf validate` (validate-glsl.spec.ts) run Chromium
     # in its sandbox or fail (#226, SECURITY.md "The tools").
@@ -236,7 +236,7 @@ jobs:
     # which took from 15 seconds to 8 minutes a job. `--user 1001` is the runner's user (files of the workspace,
     # Firefox refuses to run as root), `--ipc=host` what Chromium needs for its shared memory.
     container:
-      image: mcr.microsoft.com/playwright:v1.65.1-noble
+      image: mcr.microsoft.com/playwright:v1.65.2-noble
       options: --user 1001 --ipc=host
     # The suite of SECURITY.md (#27): every filter of filters/evil/ must fail, on each browser engine. It runs here
     # only: `npm run test:browser` leaves e2e/evil.spec.ts out.
