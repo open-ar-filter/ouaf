@@ -583,6 +583,17 @@
           "x-content": "image",
           "x-hint": "An asset reference, or { \"param\": \"<asset param>\" }, or { \"param\": \"<select param>\", \"map\": { \"<value>\": \"<asset>\" } }."
         },
+        "head": {
+          "anyOf": [
+            { "$ref": "#/$defs/AssetRef" },
+            { "$ref": "#/$defs/AssetPick" },
+            { "$ref": "#/$defs/CanvasSource" },
+            { "$ref": "#/$defs/AssetBinding" }
+          ],
+          "description": "Second image, painted on the head beyond the face (forehead to the back of the head), laid out on the head UV template (docs/spec/head-uv-template.svg). Same forms as \"src\".",
+          "x-content": "image",
+          "x-hint": "An asset reference, or { \"param\": \"<asset param>\" }, or { \"param\": \"<select param>\", \"map\": { \"<value>\": \"<asset>\" } }."
+        },
         "blend": { "enum": ["normal", "add", "multiply", "screen"], "default": "normal" },
         "faces": { "$ref": "#/$defs/FacesSelector" },
         "loop": { "type": "boolean", "default": true, "description": "Video / spritesheet: loop playback." },
@@ -598,7 +609,7 @@
         }
       },
       "additionalProperties": false,
-      "description": "Image painted on the face (makeup, face paint, masks), following its expressions. The eyes and the inside of the mouth are never painted."
+      "description": "Image painted on the face (makeup, face paint, masks), following its expressions; with \"head\", a second image on the rest of the head. The eyes and the inside of the mouth are never painted."
     },
     "FacesSelector": {
       "anyOf": [

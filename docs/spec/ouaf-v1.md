@@ -185,7 +185,7 @@ reads the drawn face.
 |---|---|
 | Face ids (5.4), the pose and size (`face.pose.*`, `face.size`), blendshapes and every data path of section 8 | The centres of `warp` layers (6.3) |
 | Expression events and pair contacts (13) | Anchors of objects (`text`, `sticker`, `model`, `canvas`), rigid and expression |
-| The `face` stage: `faceTexture`, `stage: "face"` shaders and their inputs (11.1) | The head occluder (`occlusion: "head"`) |
+| The `face` stage: `faceTexture` (its face part), `stage: "face"` shaders and their inputs (11.1) | The head occluder (`occlusion: "head"`), and the head part of a `faceTexture` (`head`, 6.3) |
 | `ouaf_faceSize` (11.1) | `region: "face"` of `color` layers, and the face inputs of `post` shaders (11.1) |
 | Script `pose`, `size`, `blendshapes`, `trackedLandmarks` (12.4) | Script `anchors` and `landmarks` (12.4) |
 
@@ -232,7 +232,7 @@ where they are when the layer is shown again. When they start is given by each t
 | `text` | Text (emoji included) | `text`*, `size`, `font` (asset or `{ param }`), `color`, `outline`, `shadow`, `align`, `maxWidth`, `lineHeight` |
 | `sticker` | Image, spritesheet or video | `src` (asset, `{ pick }` or `{ param }`), `size`, `blend`, `loop`, `autoplay`, `rate` |
 | `model` | 3D object | `src` (glTF, `{ pick }`, `{ shape }` or `{ param }`), `scale`, `fit`, `animation`, `loop`, `occlusion` |
-| `faceTexture` | Image painted on the face (makeup, face paint) | `src` (asset, `{ pick }`, `{ canvas }` or `{ param }`), `blend`, `faces`, `loop`, `autoplay`, `rate` |
+| `faceTexture` | Image painted on the face (makeup, face paint), and on the rest of the head | `src` (asset, `{ pick }`, `{ canvas }` or `{ param }`), `head` (the same forms), `blend`, `faces`, `loop`, `autoplay`, `rate` |
 | `morph` | Change of the face's shape in 3D (a snout, a rounder head) | `anchor` (one or more), `center`, `radius`, `offset`, `scale`, `faces` |
 | `warp` | Deformation | `kind` (`bulge`, `pinch`, `swirl`, `stretch`), `anchor` (one or more), `radius`, `strength`, `direction`, `faces` |
 | `color` | Color grading | `lut` (asset or `{ param }`), `intensity`, `brightness`, `contrast`, `saturation`, `temperature`, `tint`, `vignette`, `grain`, `region` |
@@ -289,6 +289,31 @@ Normative behavior:
   *Informative*: the reference data (texture coordinates, triangles, hole contours) is in
   `packages/core/src/anchoring/face-uv.ts` and `face-mesh.ts`, from MediaPipe's `canonical_face_model.obj`
   (Apache-2.0).
+- `faceTexture.head` (optional; the forms of `src`) paints a second image on the **head beyond the face**: the
+  surface of the head occluder of `occlusion: "head"` behind the contour of the face mesh, from the top of the
+  forehead, the temples and the jaw to the back of the head, so the face and the head are one painted surface
+  (fur, a hood, a bald cap, painted hair) and a model hidden behind the head sits on it. The image is laid out on
+  the **head UV template** ([`head-uv-template.svg`](./head-uv-template.svg), PNG alongside), which shows the head
+  from the front, opened flat around the face, the person's right on the left, like the face template it
+  continues:
+  - the face is the hole in the middle: its contour is the contour of the face template (the 36 landmarks of
+    MediaPipe's `FACEMESH_FACE_OVAL`), scaled by 0.4 around the point (0.5, 0.53) of that template and moved to
+    the centre of the image (0.5, 0.5);
+  - from each contour landmark, a straight spoke runs away from the centre of the image to the circle of radius
+    0.5 around it: the line on the head from that landmark to the back of the head, at a constant pace. The whole
+    circle is one point, the back of the head. Between two spokes, the image is interpolated.
+
+  So the top of the head is above the hole, the temples and the ears on its sides, the underside of the jaw and
+  the neck below (to leave transparent: that part of the surface passes in front of the neck), and nothing is
+  cut by a seam. Both images SHOULD hold the same colours along the contour of the face, where they meet. The
+  head part is drawn for the faces the layer selects, with its `blend`, `opacity` and `visible`, and plays with
+  its `loop`, `autoplay` and `rate`; `{ pick }` picks for `head` as for `src` (with `by: "face"`, a face gets
+  the entries of the same rank in two lists of the same length). It is painted at the start of the `warp` stage, after the morphs are
+  drawn (section 7), on the face **as drawn** (5.5): it starts on the contour where the morphs carried the face
+  part, and the warps then deform both. It is only drawn where the head is turned towards the camera and not
+  hidden by the face; the person's hair and ears wider than the head shape stay visible around it. The head
+  shape is the engine's (see `occlusion: "head"` above: an ellipsoid of an average head, which the surface
+  joins smoothly from the contour of the face); another engine MAY use another one, laid out the same way.
 - `morph` changes the shape of each selected face: it moves the vertices of the face mesh in 3D, in the head frame,
   and the image is redrawn on the moved mesh, so the change holds when the head turns. A region is placed on each
   anchor of the list (default `head`, face anchors only; up to 8): its centre is the anchor plus `center` (face units,
@@ -358,7 +383,7 @@ background → video → face → warp → objects → color → overlay
 | `background` | Background, shaders with `stage: "background"` |
 | `video` | Input image |
 | `face` | Face textures, shaders with `stage: "face"` |
-| `warp` | The morphs of the whole stack, summed and drawn once, then the deformations (applied to everything before) |
+| `warp` | The morphs of the whole stack, summed and drawn once, then the head parts of face textures (`faceTexture.head`, in stack order), then the deformations (applied to everything before) |
 | `objects` | `text`, `sticker`, `model`, `canvas`, depth-sorted (below) |
 | `color` | `color` layers and shaders with `stage: "post"`, chained |
 | `overlay` | Layers with `overlay: true` |

@@ -230,7 +230,23 @@ the makeup) and under every object.
 { "type": "faceTexture", "src": "assets/makeup.png", "blend": "multiply", "opacity": 0.8 }
 ```
 
-**Painted by the script**: `"src": { "canvas": "<id>" }` paints the image the script draws in that `canvas` layer,
+**The whole head** (fur, a hood, a mask that goes round, painted hair): add `head`, a second image painted on the
+head beyond the face, from the top of the forehead, the temples and the jaw to the back of the head. Paint it over
+the **head UV template**, [`docs/spec/head-uv-template.svg`](docs/spec/head-uv-template.svg) (or its PNG): the head
+seen from the front and opened flat around the face. The hole in the middle is the face (what `src` paints, at 0.4
+of the size of the face template); the top of the head is above it, the ears on its sides, and the outer circle is
+the back of the head. What is inside the dashed line is seen from the front, the rest when the head turns. Leave
+the orange area transparent (under the jaw, in front of the neck), and give both images the same colours along the
+contour of the face, where they meet. `head` takes the forms of `src` and shares the layer's `blend`, `opacity`,
+`visible`, `faces` and playback. The head is an average one that follows the contour of the face, its expressions
+and the morphs: big hair and ears stand out around it, as under a hood, and a `model` with `"occlusion": "head"` sits
+on it. It is drawn after the morphs, so it also covers what a face-stage shader drew there.
+
+```json ouaf=layer
+{ "type": "faceTexture", "src": "assets/fur-face.png", "head": "assets/fur-head.png" }
+```
+
+**Painted by the script**: `"src": { "canvas": "<id>" }` (or `"head"`) paints the image the script draws in that `canvas` layer,
 from its first draw, and follows its redraws (face paint that spreads, a pattern that changes with an event). Draw on
 the canvas as on the template, stretched to its square; give the canvas `"display": false` so it is not also shown
 at its anchor. The demo `filters/face-paint` does both: a face paint chosen by a parameter, and sparkles drawn by

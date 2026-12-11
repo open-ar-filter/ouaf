@@ -614,14 +614,17 @@ function checkLayers(ctx: Ctx) {
   // Canvases as the source of face textures (spec §12.6).
   const sourced = new Set<string>()
   ctx.manifest.layers.forEach((l, i) => {
-    const src = l.type === 'faceTexture' ? (l as { src?: unknown }).src : undefined
-    if (!Value.Check(CanvasSource, src)) return // other sources, or a malformed one the schema reports
-    const id = src.canvas
-    const path = `/layers/${i}/src/canvas`
-    const target = ctx.manifest.layers.find((x) => x.id === id)
-    if (!target) err(ctx, 'unknown-layer', path, `No layer has the id "${id}". ${didYouMean(id, ids.keys())}`.trim())
-    else if (target.type !== 'canvas') err(ctx, 'not-canvas', path, `Layer "${id}" has type "${target.type}", not "canvas".`)
-    else sourced.add(id)
+    if (l.type !== 'faceTexture') return
+    for (const name of ['src', 'head'] as const) {
+      const src = (l as { src?: unknown; head?: unknown })[name]
+      if (!Value.Check(CanvasSource, src)) continue // other sources, or a malformed one the schema reports
+      const id = src.canvas
+      const path = `/layers/${i}/${name}/canvas`
+      const target = ctx.manifest.layers.find((x) => x.id === id)
+      if (!target) err(ctx, 'unknown-layer', path, `No layer has the id "${id}". ${didYouMean(id, ids.keys())}`.trim())
+      else if (target.type !== 'canvas') err(ctx, 'not-canvas', path, `Layer "${id}" has type "${target.type}", not "canvas".`)
+      else sourced.add(id)
+    }
   })
   ctx.manifest.layers.forEach((l, i) => {
     if (l.type === 'canvas' && l.id && (l as { display?: boolean }).display === false && !sourced.has(l.id)) {

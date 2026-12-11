@@ -12,7 +12,7 @@ import { FACE_MESH_TRIANGLES, FACE_MESH_VERTICES } from '../src/anchoring/face-m
 import { estimateFacePoses, FACE_CAMERA_FOV_Y_DEG } from '../src/anchoring/face-pose.ts'
 import { FaceShape, MAX_MORPH_DISPLACEMENT, SHAPE_STRIDE } from '../src/anchoring/face-shape.ts'
 import { memorySource } from '../src/engine/assets.ts'
-import type { FrameContext, MorphFace, MorphLayer } from '../src/engine/layer-type.ts'
+import type { FrameContext, MorphFace, MorphLayer, PassLayer } from '../src/engine/layer-type.ts'
 import type { OuafPlugin } from '../src/engine/plugin.ts'
 import { createFaceFrame, type FaceFrame } from '../src/face.ts'
 import { MORPH_CENTER, MORPH_OFFSET, MORPH_RADIUS, MORPH_SCALE, MORPH_VALUES, addRegionMorph, morphAnchor } from '../src/layers/morph/field.ts'
@@ -559,6 +559,44 @@ describe('morph layers in the engine', () => {
     // Back in time: both layers forget.
     await engine.pushFrame(frameImage(), 0.1)
     expect(morph.state.resets).toBe(first + 2)
+    engine.dispose()
+  })
+
+  it('draws the second pass of earlier layers right after the morphs, before the warp layers', async () => {
+    const pass = (stage: 'face' | 'warp', extra: Partial<PassLayer> = {}): PassLayer => ({ kind: 'pass', stage, active: true, update() {}, render() {}, dispose() {}, ...extra })
+    const heads = [pass('warp'), pass('warp')]
+    const warp = pass('warp')
+    const painted: PassLayer[] = []
+    const paint: OuafPlugin = {
+      name: 'paint',
+      version: '1.0.0',
+      vocabulary: {
+        layers: [
+          { type: 'paint:head', schema: { type: 'object' } as never, stage: 'face', since: '1.0', anchored: false },
+          { type: 'paint:warp', schema: { type: 'object' } as never, stage: 'warp', since: '1.0', anchored: false },
+        ],
+      },
+      setup: (api) => {
+        api.registerLayerType({ type: 'paint:head', create: () => (painted.push(pass('face', { afterMorphs: heads[painted.length]! })), painted.at(-1)!) })
+        api.registerLayerType({ type: 'paint:warp', create: () => warp })
+      },
+    }
+    const tracker = fakeTrackerPlugin()
+    const morph = morphPlugin()
+    const { engine, view } = nodeEngine({ plugins: [tracker.plugin, morph.plugin, paint] })
+    const filter = (id: string, layers: unknown[]) =>
+      memorySource({ manifest: manifest(id, { requires: { face: true, plugins: ['morph@^1', 'paint@^1'] }, layers }) })
+    const first = await engine.addFilter(filter('fur', [{ type: 'paint:warp' }, { type: 'paint:head' }, { type: 'morph:push' }]))
+    await engine.addFilter(filter('more', [{ type: 'paint:head' }]))
+    await engine.pushFrame(frameImage(), 0.5)
+    const stages = view.rendered.at(-1)!
+    expect(stages.face).toEqual(painted)
+    expect(stages.warp[0]).toBeInstanceOf(MorphPass)
+    expect(stages.warp.slice(1)).toEqual([...heads, warp])
+    // Without a morph in the stack, they still open the warp stage; they leave it with their layer.
+    first.remove()
+    await engine.pushFrame(frameImage(), 0.6)
+    expect(view.rendered.at(-1)!.warp).toEqual([heads[1]])
     engine.dispose()
   })
 

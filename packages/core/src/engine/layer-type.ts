@@ -189,6 +189,13 @@ export interface PassLayer extends LayerInstanceBase {
    */
   readonly active: boolean
   render(pass: PassContext): void
+  /**
+   * A second pass of the layer, drawn at the start of the `warp` stage, right after the stack's morphs are drawn and
+   * before its `warp` layers: what a layer of an earlier stage paints on the faces as drawn (spec §5.5; the head part
+   * of a `faceTexture`). The layer updates it in its own `update` (which already sees the drawn faces) and frees it in
+   * its own `dispose`: the engine only reads its `active` and calls its `render`.
+   */
+  readonly afterMorphs?: PassLayer
 }
 
 /** A layer drawn as three.js objects in the shared scene (`objects` and `overlay` stages). */
