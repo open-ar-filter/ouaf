@@ -1,0 +1,200 @@
+{
+  "ouaf": "1",
+  "id": "dog",
+  "name": {
+    "en": "Ouaf the pup",
+    "fr": "Ouaf le chiot"
+  },
+  "description": {
+    "en": "A plush pup in 3D on your face. Open your mouth wide to bark, raise your eyebrows for puppy eyes, shake your head to dry off.",
+    "fr": "Un chiot en peluche en 3D sur votre visage. Ouvrez grand la bouche pour aboyer, levez les sourcils pour faire les yeux doux, secouez la tête pour vous sécher."
+  },
+  "version": "1.0.0",
+  "author": "Ouaf contributors",
+  "license": "CC0-1.0",
+  "tags": [
+    "dog",
+    "animal",
+    "morph"
+  ],
+  "requires": {
+    "face": true
+  },
+  "assets": {
+    "fur": "assets/fur.webp",
+    "fur-head": "assets/fur-head.webp",
+    "ear-right": "assets/ear-right.glb",
+    "ear-left": "assets/ear-left.glb",
+    "tongue": "assets/tongue.glb",
+    "bubble": "assets/bubble.svg",
+    "round": "builtin:font/rounded-bold"
+  },
+  "events": {
+    "mouthOpen": {
+      "threshold": 0.5,
+      "minDurationMs": 120
+    }
+  },
+  "layers": [
+    {
+      "id": "fur",
+      "type": "faceTexture",
+      "src": "fur",
+      "head": "fur-head"
+    },
+    {
+      "id": "snout",
+      "type": "morph",
+      "anchor": "noseTip",
+      "center": [
+        0,
+        -0.3,
+        0
+      ],
+      "radius": 1.1,
+      "offset": [
+        0,
+        -0.05,
+        0.55
+      ],
+      "scale": [
+        1.3,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "head",
+      "type": "morph",
+      "anchor": "forehead",
+      "radius": 1.8,
+      "scale": [
+        1.12,
+        1.1,
+        1.05
+      ]
+    },
+    {
+      "id": "eyes",
+      "type": "morph",
+      "anchor": [
+        "leftEye",
+        "rightEye"
+      ],
+      "radius": 0.45,
+      "scale": 1.3,
+      "opacity": {
+        "bind": "face.blendshapes.browInnerUp",
+        "range": [
+          0.25,
+          0.6
+        ],
+        "to": [
+          0,
+          1
+        ],
+        "default": 0
+      }
+    },
+    {
+      "id": "ear-right",
+      "type": "model",
+      "src": "ear-right",
+      "anchor": "head",
+      "offset": [
+        0.68,
+        1.25,
+        0.4
+      ],
+      "occlusion": "head"
+    },
+    {
+      "id": "ear-left",
+      "type": "model",
+      "src": "ear-left",
+      "anchor": "head",
+      "offset": [
+        -0.68,
+        1.25,
+        0.4
+      ],
+      "occlusion": "head"
+    },
+    {
+      "id": "tongue",
+      "type": "model",
+      "src": "tongue",
+      "anchor": "mouth",
+      "offset": [
+        0,
+        0,
+        -0.08
+      ],
+      "scale": {
+        "bind": "face.blendshapes.jawOpen",
+        "range": [
+          0.2,
+          0.55
+        ],
+        "to": [
+          0.01,
+          1
+        ],
+        "default": 0.01
+      }
+    },
+    {
+      "id": "bubble",
+      "type": "sticker",
+      "src": "bubble",
+      "anchor": "forehead",
+      "offset": [
+        1.35,
+        1.55,
+        0.4
+      ],
+      "size": 1.1,
+      "orient": "screen",
+      "visible": false
+    },
+    {
+      "id": "bark",
+      "type": "text",
+      "text": "Ouaf !",
+      "font": "round",
+      "size": 0.34,
+      "color": "#6B3A1E",
+      "anchor": "forehead",
+      "offset": [
+        1.3900000000000001,
+        1.6800000000000002,
+        0.42000000000000004
+      ],
+      "orient": "screen",
+      "visible": false
+    },
+    {
+      "id": "drops",
+      "type": "canvas",
+      "width": 512,
+      "height": 512,
+      "fps": 0,
+      "anchor": "head",
+      "size": 6,
+      "orient": "screen",
+      "visible": false
+    }
+  ],
+  "script": {
+    "entry": "script.js",
+    "on": [
+      "mouthOpen",
+      "eyebrowRaise",
+      "shake"
+    ],
+    "draw": [
+      "drops"
+    ],
+    "uses": []
+  }
+}
