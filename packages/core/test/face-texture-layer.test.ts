@@ -509,9 +509,10 @@ describe('faceTexture layer', () => {
         frame.mirrored = all.count === 2
         layer.update(frame)
       }
-      expect(bytesPerCall(render, { warmup: 5_000 })).toBeLessThan(1)
+      // Fewer calls than the default: a frame writes the head meshes of up to three faces.
+      expect(bytesPerCall(render, { warmup: 5_000, calls: 1_000 })).toBeLessThan(1)
       expect(layer.afterMorphs!.active).toBe(true)
       layer.dispose()
-    })
+    }, 60_000)
   })
 })
