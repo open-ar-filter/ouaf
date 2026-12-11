@@ -183,7 +183,7 @@ function selfHostedAssets(): Plugin {
         next()
       })
     },
-    generateBundle() {
+    async generateBundle() {
       this.emitFile({ type: 'asset', fileName: 'test-media/clips.json', source: clipsJson() })
       // What a host serving these files must keep next to them (THIRD-PARTY-NOTICES.md, #232).
       for (const name of LEGAL_FILES) this.emitFile({ type: 'asset', fileName: name, source: readFileSync(resolve(here, '../..', name)) })
@@ -193,6 +193,20 @@ function selfHostedAssets(): Plugin {
         for (const name of names) {
           this.emitFile({ type: 'asset', fileName: prefix + name, source: readFileSync(join(dir, name)) })
         }
+      }
+      // The filters written as `filter.ts` / `filter.js` (the `dog` demo): their `manifest.json` and `script.js`, packed
+      // as `ouaf pack` does (their assets are copied above). One that does not pack is left out, with its report.
+      const filters = new DevFilters(FILTERS_DIR)
+      for (const { path, kind } of filters.list()) {
+        if (kind !== 'source') continue
+        const manifest = await filters.file(`${path}/manifest.json`)
+        if (manifest?.status !== 200) {
+          this.warn(`filters/${path} does not pack, left out of the build:\n${(await filters.report(path)).text}`)
+          continue
+        }
+        this.emitFile({ type: 'asset', fileName: `filters/${path}/manifest.json`, source: manifest.body })
+        const script = await filters.file(`${path}/script.js`)
+        if (script) this.emitFile({ type: 'asset', fileName: `filters/${path}/script.js`, source: script.body })
       }
     },
   }

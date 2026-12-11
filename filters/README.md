@@ -11,7 +11,7 @@ Filter folders served by the playground at `/filters/<path>/` (`manifest.json` +
 
 ## Demo filters
 
-Each demo documents a feature set, is a test and can serve as a benchmark. Together they cover the eight v1 layer
+Each demo documents a feature set, is a test and can serve as a benchmark. Together they cover the nine v1 layer
 types (spec §6.3).
 
 | Demo | Shows | Clip |
@@ -26,6 +26,7 @@ types (spec §6.3).
 | [`face-paint`](face-paint/) | `faceTexture`: a face paint drawn on the UV template, chosen by a `select` parameter (`{ param, map }`), opacity bound to a parameter; sparkles drawn by the script in a `canvas` with `display: false`, painted on the skin by a second `faceTexture` (`src: { canvas }`, `blend: "screen"`) | `pesquet-closeup` |
 | [`duo`](duo/) | two faces: `{ pick }` by face; distance between faces computed in the script from `face.anchors`, `face.size` and `frame.aspect`; a screen sticker placed by the script midway between the faces | `two-faces-stacked` |
 | [`ai-birthday`](ai-birthday/) | written by an AI agent from `AUTHORING.md` alone (#38, [acceptance test](../docs/acceptance/ai-birthday/README.md)): a party hat built from model shapes with head occlusion on every face, a greeting set by the script from a string parameter, confetti drawn on a full-screen canvas for 2.6 s on `mouthOpen` | `two-faces-stacked` |
+| [`dog`](dog/) | the project's mascot, written as `filter.ts` ([tour](dog/README.md)): `morph`s (a snout, a rounder head, eyes bound to `browInnerUp`), painted fur as a `faceTexture` with `head`, felt ears with head occlusion that follows the face as drawn; a tongue bound to `jawOpen`, a bubble on `mouthOpen` (threshold set in `events`), ears animated on `eyebrowRaise`, droplets in a `canvas` on `shake`; `uses: []` | `pesquet-walk` |
 | [`stress`](stress/) | internal benchmark: every layer type at once on four faces, a feedback shader, canvases fed with every landmark; each group has a switch (parameters, presets) | `four-faces-grid` |
 
 Try them on `/engine.html` (the "Demo filters" list: each one on its clip, or on the camera; the stack's "Add a
@@ -45,10 +46,12 @@ frame by frame on its clip and compares it with its reference image (`e2e/demos.
 `npx playwright test demos --update-snapshots=all` rewrites them after an intended change, check them before
 committing: plain `--update-snapshots` only rewrites the images outside the tolerance).
 `packages/cli/test/demo-filters.test.ts` checks that every demo of `demos.json` passes `ouaf validate` without a
-warning, and that together they use the eight layer types.
+warning, and that together they use the nine layer types.
 
 Scripted demos are written as `ouaf pack` writes them (`manifest.json` with its `script` section, and `script.js`), so
-the playground loads the folder as it is; their `filter.js` would hold the same functions.
+the playground loads the folder as it is; their `filter.js` would hold the same functions. `dog` is written as
+`filter.ts` instead: the dev server packs it in memory, the playground build writes its `manifest.json` and
+`script.js`, and `packages/cli/test/demo-filters.test.ts` validates the package it packs to.
 
 ## Assets and licence
 
@@ -60,7 +63,8 @@ of the filters.
 
 | Files | Made with |
 |---|---|
-| `glasses/assets/glasses.glb`, `wink-crown/assets/crown.glb`, `stress/assets/*.glb` (copies) | [`make-demo-assets.ts`](make-demo-assets.ts): geometry and animations computed in code, written by a small GLB writer (`node filters/make-demo-assets.ts`, no dependency, same bytes on every run) |
+| `glasses/assets/glasses.glb`, `wink-crown/assets/crown.glb`, `stress/assets/*.glb` (copies), `dog/assets/*` but `bubble.svg` | [`make-demo-assets.ts`](make-demo-assets.ts): geometry, animations and textures computed in code, written by a small GLB writer and a PNG writer (`node filters/make-demo-assets.ts`, no npm dependency, same bytes on every run); the dog's fur is then encoded as WebP by libwebp's `cwebp`, which must be on the PATH |
+| `dog/assets/bubble.svg` | written by [`make-demo-assets.ts`](make-demo-assets.ts) |
 | `*.svg` | written by hand (`face-paint/assets/*.svg` on the UV template, `docs/spec/face-uv-template.svg`) |
 | `vintage/assets/film.frag`, `stress/assets/*.frag` | written by hand (`stress/assets/film.frag` is a copy of `vintage`'s) |
 | Built-in fonts and LUTs (`builtin:…`) | not in the folders: see [`packages/builtins/assets/CREDITS.md`](../packages/builtins/assets/CREDITS.md) |

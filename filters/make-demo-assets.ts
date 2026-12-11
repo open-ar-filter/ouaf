@@ -1,11 +1,11 @@
 /**
  * Rebuilds the generated assets of the demo filters (#37): `glasses/assets/glasses.glb`, `wink-crown/assets/crown.glb`
- * and their copies in `stress/assets/`, and the dog's ears and fur (`dog/assets/`, #263). Every shape and image is
- * computed here, from code (tubes along curves, discs, spheres, a zig-zag band, swept surfaces, noise and strokes on
- * the face's UV template): no third-party model or image. Our own work, dedicated to the public domain (CC0-1.0), like
- * the demos. No npm dependency: a small glTF 2.0 / GLB writer and a PNG writer are below. The dog's fur, a fine grain a
- * PNG barely compresses (5 MB), is then encoded as lossy WebP (about 1 MB) by libwebp's `cwebp`, which must be on the
- * PATH (`apt install webp`, `brew install webp`). Seeded: the same files every run.
+ * and their copies in `stress/assets/`, and the dog's (`dog/assets/`, #263: fur, ears, tongue, bubble). Every shape and
+ * image is computed here, from code (tubes along curves, discs, spheres, a zig-zag band, swept surfaces, noise and
+ * strokes on the face's UV template): no third-party model or image. Our own work, dedicated to the public domain
+ * (CC0-1.0), like the demos. No npm dependency: a small glTF 2.0 / GLB writer and a PNG writer are below. The dog's
+ * fur, a fine grain a PNG barely compresses (5 MB), is then encoded as lossy WebP (about 1 MB) by libwebp's `cwebp`,
+ * which must be on the PATH (`apt install webp`, `brew install webp`). Seeded: the same files every run.
  *
  *   node filters/make-demo-assets.ts
  *

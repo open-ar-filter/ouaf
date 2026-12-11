@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { packFolder } from '../src/pack.ts'
 import { validatePath } from '../src/validate.ts'
 import { formatReport } from '../src/report.ts'
+import type { PackageReport } from '../src/validate.ts'
 import { readZipEntries, readZipEntry } from '../src/zip.ts'
 
 /**
@@ -14,7 +15,26 @@ import { readZipEntries, readZipEntry } from '../src/zip.ts'
 const root = join(import.meta.dirname, '../../../filters')
 const index = JSON.parse(readFileSync(join(root, 'demos.json'), 'utf8')) as { demos: Array<{ id: string; clip: string; maxFaces: number }> }
 const ids = index.demos.map((d) => d.id)
-const manifest = (id: string) => JSON.parse(readFileSync(join(root, id, 'manifest.json'), 'utf8')) as { id: string; layers: Array<{ type: string }> }
+
+interface Manifest {
+  id: string
+  layers: Array<{ type: string }>
+}
+
+/**
+ * A demo as the playground serves it: a folder that holds its package (`manifest.json`), or one written as
+ * `filter.ts` / `filter.js`, packed as `ouaf pack` does (the dev server packs it in memory, the build writes it).
+ */
+async function demo(id: string): Promise<{ report: PackageReport; manifest: Manifest }> {
+  const dir = join(root, id)
+  if (existsSync(join(dir, 'manifest.json'))) {
+    return { report: await validatePath(dir), manifest: JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8')) as Manifest }
+  }
+  const { report, zip } = await packFolder(dir)
+  const entry = zip && readZipEntries(zip).find((e) => e.name === 'manifest.json')
+  if (!zip || !entry) throw new Error(formatReport(report))
+  return { report, manifest: JSON.parse(new TextDecoder().decode(readZipEntry(zip, entry))) as Manifest }
+}
 
 describe('demo filters', () => {
   it('are listed once each, with a test clip', () => {
@@ -27,16 +47,17 @@ describe('demo filters', () => {
   })
 
   it.each(ids)('%s passes ouaf validate without warnings', async (id) => {
-    const report = await validatePath(join(root, id))
+    const { report, manifest } = await demo(id)
     expect(report.errors.concat(report.warnings), formatReport(report)).toEqual([])
     // The folder name is the filter id.
-    expect(manifest(id).id).toBe(id)
-  })
+    expect(manifest.id).toBe(id)
+  }, 30_000)
 
-  it('cover the eight v1 layer types', () => {
-    const types = new Set(ids.flatMap((id) => manifest(id).layers.map((l) => l.type)))
-    expect([...types].sort()).toEqual(['canvas', 'color', 'faceTexture', 'model', 'shader', 'sticker', 'text', 'warp'])
-  })
+  it('cover the nine v1 layer types', async () => {
+    const manifests = await Promise.all(ids.map(async (id) => (await demo(id)).manifest))
+    const types = new Set(manifests.flatMap((m) => m.layers.map((l) => l.type)))
+    expect([...types].sort()).toEqual(['canvas', 'color', 'faceTexture', 'model', 'morph', 'shader', 'sticker', 'text', 'warp'])
+  }, 60_000)
 
   it('ai-birthday is what ouaf pack builds from the filter.ts the agent wrote (#38)', async () => {
     // The acceptance test keeps the agent's source; the demo folder holds its package, as the playground loads it.
