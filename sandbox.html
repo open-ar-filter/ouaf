@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; connect-src 'none'; img-src 'none'"><script>
+addEventListener('message', function start(e) {
+  if (e.source !== parent || !e.data || e.data.t !== 'ouaf:start' || !e.ports[0]) return
+  removeEventListener('message', start)
+  try {
+    var url = URL.createObjectURL(new Blob([e.data.worker], { type: 'text/javascript' }))
+    // A classic worker: a module worker does not load from a blob: URL of an opaque origin (Chromium), and import()
+    // of script.js works in a classic worker too.
+    var w = new Worker(url, { name: 'ouaf-script' })
+    w.postMessage({ t: 'port' }, [e.ports[0]])
+    parent.postMessage({ t: 'ouaf:started' }, '*')
+  } catch (err) {
+    parent.postMessage({ t: 'ouaf:failed', message: String(err) }, '*')
+  }
+})
+parent.postMessage({ t: 'ouaf:ready', v: 1 }, '*')
+</script>

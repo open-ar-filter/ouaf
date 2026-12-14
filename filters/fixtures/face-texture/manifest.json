@@ -1,0 +1,20 @@
+{
+  "ouaf": "1",
+  "id": "face-texture",
+  "name": "Green face texture (faceTexture fixture)",
+  "version": "1.0.0",
+  "license": "CC0-1.0",
+  "description": "faceTexture fixture: pure green over the whole UV template (the face turns green but for the eyes and an open mouth), or with the look 'split' green over blue, to check the orientation.",
+  "requires": { "face": true },
+  "params": {
+    "amount": { "type": "number", "default": 1, "min": 0, "max": 1, "step": 0.05, "label": "Amount" },
+    "look": { "type": "select", "default": "plain", "options": { "plain": "Green", "split": "Green over blue" }, "label": "Look" }
+  },
+  "assets": {
+    "green": { "svg": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><rect width='10' height='10' fill='#00ff00'/></svg>" },
+    "split": { "svg": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><rect width='10' height='5' fill='#00ff00'/><rect y='5' width='10' height='5' fill='#0000ff'/></svg>" }
+  },
+  "layers": [
+    { "type": "faceTexture", "src": { "param": "look", "map": { "plain": "green", "split": "split" } }, "opacity": { "param": "amount" } }
+  ]
+}
