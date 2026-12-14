@@ -19,12 +19,12 @@
     "@ouaf/core": "0.1.0",
     "@ouaf/spec": "0.1.0",
     "three": "^0.187.0",
-    "typebox": "^1.4.7"
+    "typebox": "^1.4.9"
   },
   "devDependencies": {
     "@ouaf/cli": "0.1.0",
     "@types/three": "^0.187.0",
     "@vitejs/plugin-basic-ssl": "^2.3.0",
-    "vite": "^8.4.0"
+    "vite": "^8.4.2"
   }
 }
