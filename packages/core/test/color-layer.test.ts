@@ -14,6 +14,7 @@ import { AMOUNT, AMOUNT_COUNT, GRAIN_AMPLITUDE, U, UNIFORM_COUNT, grainSeed, isN
 import { CubeError, LUT_1D_GRID, colorLayerType, colorPlugin, lutLoader, lutTextureData, parseCube } from '../src/layers/color/index.ts'
 import { TRACKER_FOV_Y } from '../src/engine/anchor-provider.ts'
 import { bytesPerCall } from './allocation.ts'
+import { recordingGpu } from './prepare-helpers.ts'
 import { writeSyntheticFace } from './synthetic-face.ts'
 
 /** Identity `.cube` of the given size. */
@@ -369,6 +370,35 @@ describe('color layer', () => {
     filter.params.beginFrame(32)
     layer.update(frame(0))
     expect(drawn(layer).texture).toBe(filter.assets.get<{ texture: unknown }>('grade').texture)
+    filter.dispose()
+  })
+
+  it('hands what it draws with over to be compiled, and uploads the LUTs a param can choose (#271)', async () => {
+    const source = memorySource({
+      manifest: {
+        ...base,
+        requires: { face: true },
+        params: { look: { type: 'select', default: 'off', options: { off: 'Off', noir: 'Noir', own: 'Own' } } },
+        assets: { grade: 'assets/grade.cube' },
+        layers: [
+          { type: 'color', lut: { param: 'look', map: { noir: 'builtin:lut/noir', own: 'grade' } } },
+          { type: 'color', lut: 'grade', region: 'face' },
+        ],
+      },
+      files: { 'assets/grade.cube': identityCube(3) },
+    })
+    const filter = await loadFilter(1, source, undefined, env())
+    const [whole, face] = filter.layers.map((l) => l.instance as PassLayer)
+    const luts = ['builtin:lut/noir', 'grade'].map((ref) => filter.assets.get<{ texture: unknown }>(ref).texture)
+    // The whole image: one material, and the LUTs it is not reading yet.
+    const a = recordingGpu()
+    whole!.prepare!(a.gpu)
+    expect([a.asked.fullscreen.length, a.asked.scenes.length]).toEqual([1, 0])
+    expect(a.asked.textures.map((t) => luts.indexOf(t))).toEqual([0, 1])
+    // The face region: a copy of the image, then the face meshes, whose material reads the fixed LUT.
+    const b = recordingGpu()
+    face!.prepare!(b.gpu)
+    expect([b.asked.fullscreen.length, b.asked.scenes.length, b.asked.textures.length]).toEqual([1, 1, 0])
     filter.dispose()
   })
 

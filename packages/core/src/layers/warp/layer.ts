@@ -122,6 +122,9 @@ export function createWarpLayer(layer: LayerDecl, ctx: LayerContext): PassLayer 
       const aspect = frame.width > 0 && frame.height > 0 ? frame.width / frame.height : 1
       if (aspect !== uAspect.value) uAspect.value = aspect
     },
+    prepare(gpu) {
+      void gpu.fullscreen(material)
+    },
     render(pass) {
       uInput.value = pass.input
       pass.drawFullscreen(material)

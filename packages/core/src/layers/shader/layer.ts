@@ -330,6 +330,12 @@ export async function createShaderLayer(layer: LayerDecl, ctx: LayerContext): Pr
     get active() {
       return active
     },
+    prepare(gpu) {
+      // The effect with the layer's textures (mipmaps included), drawn into the history target when there is one.
+      void gpu.scene(effectScene, camera, history ? history.targets[0] : null)
+      if (stage === 'face' || history) void gpu.scene(copyScene, camera)
+      if (mask) void gpu.scene(mask.scene, camera, mask.target)
+    },
     update(frame) {
       if (suspended) {
         suspended = false

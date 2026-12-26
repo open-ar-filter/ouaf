@@ -4,7 +4,7 @@ import { Box3, Matrix4, Mesh, Quaternion, Vector3, type Material, type Object3D 
 import { describe, expect, it } from 'vitest'
 import type { AnchorProvider } from '../src/engine/anchor-provider.ts'
 import type { AssetRequest } from '../src/engine/assets.ts'
-import type { FrameContext, LayerContext, LayerDecl } from '../src/engine/layer-type.ts'
+import type { FrameContext, LayerContext, LayerDecl, PrepareContext } from '../src/engine/layer-type.ts'
 import { createFaceFrame, type FaceFrame } from '../src/face.ts'
 import { estimateFacePoses } from '../src/anchoring/face-pose.ts'
 import type { BindingDataSource } from '../src/bindings/index.ts'
@@ -232,6 +232,21 @@ const materialsOf = (o: Object3D) => {
   return out
 }
 
+/** A `PrepareContext` noting the copies handed over, and whether their materials were transparent then. */
+function copiesPrepared() {
+  const seen: Array<[string, boolean]> = []
+  const roots: Object3D[] = []
+  const gpu: PrepareContext = {
+    scene: async (object) => {
+      roots.push(object)
+      seen.push([object.name, materialsOf(object).every((m) => m.transparent)])
+    },
+    fullscreen: async () => {},
+    texture: async () => {},
+  }
+  return { gpu, seen, roots }
+}
+
 describe('model layer', () => {
   const box = () => createShapeAsset({ shape: 'box' })
 
@@ -303,6 +318,32 @@ describe('model layer', () => {
     hidden.update(frameAt(0, fakeAnchors([1])))
     expect(holders(hidden)[0]!.visible).toBe(false)
     hidden.dispose()
+  })
+
+  it('prepares a copy of each of its models before a face shows it: opaque, and transparent when it can fade (#271)', async () => {
+    const models = { a: box(), b: createShapeAsset({ shape: 'sphere' }) }
+    const fading = make({ src: { pick: ['a', 'b'] }, opacity: { bind: 'face.index', range: [0, 1], to: [1, 0.5] } }, context(models))
+    const { gpu, seen, roots } = copiesPrepared()
+    await fading.prepare!(gpu)
+    expect(seen).toEqual([['box', false], ['box', true], ['sphere', false], ['sphere', true]])
+    // The first face shows the copy that was prepared, opaque again; preparing again makes no other copy.
+    fading.update(frameAt(0, fakeAnchors([1])))
+    expect(holders(fading)[0]!.children[0]).toBe(roots[0])
+    expect(materialsOf(roots[0]!).map((m) => [m.opacity, m.transparent])).toEqual([[1, false]])
+    await fading.prepare!(gpu)
+    expect(roots[4]).toBe(roots[0])
+    fading.dispose()
+
+    // An opacity that cannot change: the programs of its value only.
+    const fixed = async (decl: Record<string, unknown>) => {
+      const layer = make({ src: 'a', ...decl }, context(models))
+      const prepared = copiesPrepared()
+      await layer.prepare!(prepared.gpu)
+      layer.dispose()
+      return prepared.seen
+    }
+    expect(await fixed({})).toEqual([['box', false]])
+    expect(await fixed({ opacity: 0.5 })).toEqual([['box', true]])
   })
 
   it('{ pick } gives each face id its model, (id − 1) mod n, and re-picks for a new id', () => {
@@ -503,6 +544,23 @@ describe('model layer: src bound to a param, src and animation set by a script (
     expect(holders(layer)[0]!.children[0]).not.toBe(first) // a copy of the map's model is made again when shown again
     expect(shown(layer)).toEqual(['box'])
     layer.dispose()
+  })
+
+  it('prepares the models a select param can choose; a script may fade them (#271)', async () => {
+    const models = { a: box(), b: createShapeAsset({ shape: 'sphere' }) }
+    const layer = make({ src: { param: 'shape', map: { a: 'a', b: 'b' } } }, bound(models).ctx)
+    const { gpu, seen, roots } = copiesPrepared()
+    await layer.prepare!(gpu)
+    expect(seen).toEqual([['box', false], ['sphere', false]])
+    layer.update(frameAt(0, fakeAnchors([1])))
+    expect(holders(layer)[0]!.children[0]).toBe(roots[0])
+    layer.dispose()
+
+    const scripted = make({ src: 'a' }, bound(models, {}, new ScriptOverrides()).ctx)
+    const both = copiesPrepared()
+    await scripted.prepare!(both.gpu)
+    expect(both.seen).toEqual([['box', false], ['box', true]])
+    scripted.dispose()
   })
 
   it('shows the host\'s model, nothing without one, and drops the copy of a replaced one', () => {

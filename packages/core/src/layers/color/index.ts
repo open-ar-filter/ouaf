@@ -205,6 +205,15 @@ function createColorLayer(decl: LayerDecl, ctx: LayerContext): PassLayer {
       // On the face as drawn (spec §5.5): the `color` stage comes after the morphs.
       if (face) face.mask.update(frame.drawnFaces, count, frame.mirrored, ctx.view.camera.projectionMatrix.elements)
     },
+    prepare(gpu) {
+      // The LUT the shader reads is uploaded with its material; the others it can be given, here.
+      if (full) void gpu.fullscreen(full)
+      else {
+        void gpu.fullscreen(face!.copy)
+        void gpu.scene(face!.scene, face!.camera)
+      }
+      for (const l of lutContent.choices) void gpu.texture(l.texture)
+    },
     render(pass) {
       uInput.value = pass.input
       if (full) {

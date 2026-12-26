@@ -162,6 +162,23 @@ tracker; each v1 layer type is added there as its own plugin. Built-in plugins a
 Every kind may implement `reset()`: the engine calls it when the source changes and when a file source starts a new
 run (a seek back, a loop), so that a layer keeping state across frames gives the same images for the same frames
 (spec §12.5).
+
+Every kind may also implement `prepare(gpu)` (#271, `engine/prepare.ts`). three.js compiles a program and uploads a
+texture on the first frame that draws them, which stalls that frame on a mobile GPU (40 to 70 ms per program without
+`KHR_parallel_shader_compile`): the first face, the first showing of a hidden layer. So `addFilter` and `setFilters`
+prepare a loaded filter before it joins the stack, one step per task (the programs of one object, or one texture;
+tasks of a `MessageChannel`, which a page in the background does not slow down), the stack already drawn keeping its
+frames in between. The engine prepares an object layer's `object` itself, hidden meshes included; `prepare` hands it
+what it cannot see there, through a `PrepareContext`: `scene(object, camera, target?)` for the scenes a pass draws
+and the objects made on demand (a model's copy per face), `fullscreen(material)` for a material drawn with
+`pass.drawFullscreen`, `texture(texture)` for an image no material reads yet (the entries of a `{ pick }`, the values
+of a `map`, a face texture's head). Each returns a promise, for a layer that prepares two states of a material (a
+model that can fade compiles its materials opaque, then transparent). A step compiles with
+`WebGLRenderer.compile`, then reads the new programs' uniforms and attributes as the first draw would, where the
+driver finishes the link. Not prepared: videos and what is drawn on a canvas (a text, a `canvas` layer), uploaded as
+they change; the assets a script may set by name; anything while the GPU context is lost, and after it is restored.
+A failure is a `layer` warning, and the filter is added all the same. `e2e/prepare.spec.ts` counts the programs
+linked and the images uploaded at the first face and at the first showing of hidden layers: none.
 - **object** (`objects`, `overlay` stages): `{ kind: 'object', stage, object, update(frame) }`. `object` is a three.js
   root added to the shared scene; the layer positions its children in `update` (one per face when `faces` selects
   several) and toggles their visibility. It may list its instances' `placements` (object, anchor, face id, offset

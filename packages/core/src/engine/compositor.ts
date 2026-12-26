@@ -45,7 +45,7 @@ import { imageHeight, imageWidth, type SourceImage } from '../frame-image.ts'
 import { computeVideoToClip, createVideoToClip, resolveRenderSize, type FitMode, type Size, type VideoToClip } from '../viewport.ts'
 import { TRACKER_FOV_Y } from './anchor-provider.ts'
 import { DrawOrder } from './draw-order.ts'
-import type { ObjectsView, PassContext, PassLayer } from './layer-type.ts'
+import type { ObjectsView, PassContext, PassLayer, PrepareContext } from './layer-type.ts'
 
 /** Vertex shader for full-screen passes: `position` is already in clip space; `vUv` covers [0, 1]. */
 export const FULLSCREEN_VERTEX = /* glsl */ `
@@ -125,7 +125,7 @@ export type EngineView = Pick<
   Compositor,
   | 'renderer' | 'camera' | 'objects' | 'overlay' | 'excludedOverlay' | 'capture' | 'drawOrder' | 'width' | 'height'
   | 'mirrored' | 'videoToClip' | 'renderScale' | 'setSource' | 'setFrame' | 'beginFrame' | 'render' | 'setRenderScale'
-  | 'dispose'
+  | 'prepare' | 'dispose'
 >
 
 export class Compositor implements ObjectsView {
@@ -369,6 +369,14 @@ export class Compositor implements ObjectsView {
       this.#videoHeight = vh
       this.#updateLayout()
     }
+  }
+
+  /**
+   * What the compositor draws for the filters, prepared with their layers (#271): the copy to the canvas that ends a
+   * frame with passes, which the first face would otherwise compile for a filter whose passes need one.
+   */
+  prepare(gpu: PrepareContext): void {
+    void gpu.fullscreen(this.#copy)
   }
 
   /** Renders one frame. `showFilters: false` renders the raw video only (filter hidden, spec §16.3). */

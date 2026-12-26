@@ -30,13 +30,14 @@ import {
   Scene,
   Sphere,
   Vector3,
+  type Camera,
   type Side,
   type Texture,
 } from 'three'
 import { FACE_MESH_TRIANGLES, FACE_MESH_VERTICES, writeFaceMesh } from '../../anchoring/face-mesh.ts'
 import { HEAD_UVS, HEAD_VERTICES, headTriangles, writeHeadMesh } from '../../anchoring/head-uv.ts'
 import { FULLSCREEN_VERTEX } from '../../engine/compositor.ts'
-import type { FrameContext, ObjectsView, PassContext, PassLayer } from '../../engine/layer-type.ts'
+import type { FrameContext, ObjectsView, PassContext, PassLayer, PrepareContext } from '../../engine/layer-type.ts'
 import { StickerMaterial, type BlendMode } from '../sticker/material.ts'
 import { COPY_FRAGMENT, DEPTH_FRAGMENT, DEPTH_PUSH, DEPTH_VERTEX } from './shaders.ts'
 
@@ -154,6 +155,12 @@ export class HeadPaint {
       },
       dispose() {},
     }
+  }
+
+  /** The copy and the meshes of the pass (#271); the layer uploads the images they show. */
+  prepare(gpu: PrepareContext, camera: Camera): void {
+    void gpu.fullscreen(this.#copy)
+    void gpu.scene(this.scene, camera)
   }
 
   /** Starts a frame: no head is shown until `place` says so. */

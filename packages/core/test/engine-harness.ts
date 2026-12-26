@@ -3,7 +3,7 @@
  * fences, a fake face tracker, layer types that draw nothing, and frames as fake `OffscreenCanvas`es. The engine's
  * orchestration runs as in a browser; only the pixels are missing.
  */
-import { PerspectiveCamera, Scene } from 'three'
+import { PerspectiveCamera, Scene, type Object3D, type Texture } from 'three'
 import { Type } from 'typebox'
 import { vi } from 'vitest'
 import { createVideoToClip } from '../src/viewport.ts'
@@ -11,7 +11,7 @@ import { DrawOrder } from '../src/engine/draw-order.ts'
 import type { CaptureSink, CompositorOptions, EngineView, StagePasses } from '../src/engine/compositor.ts'
 import { Engine, type EngineInternals, type EngineOptions } from '../src/engine/engine.ts'
 import type { GpuFences } from '../src/engine/gpu-watchdog.ts'
-import type { LayerDecl, LayerInstance } from '../src/engine/layer-type.ts'
+import type { LayerDecl, LayerInstance, PrepareContext } from '../src/engine/layer-type.ts'
 import type { FaceTrackerImpl, FrameTracker, OuafPlugin, TrackerConfig } from '../src/engine/plugin.ts'
 import { BLENDSHAPE_NAMES, BLENDSHAPES_STRIDE, type FaceFrame } from '../src/face.ts'
 import { estimateFacePoses } from '../src/anchoring/face-pose.ts'
@@ -106,6 +106,11 @@ export class FakeView implements EngineView {
   frame: unknown
   disposed = false
   contextLost = 0
+  /** What the engine prepared before a filter joined the stack (#271): the objects compiled, the textures uploaded. */
+  readonly compiled: Object3D[] = []
+  readonly uploaded: Texture[] = []
+  /** `prepare` was called: the engine prepares what the compositor draws itself. */
+  prepared = 0
 
   readonly options: CompositorOptions
 
@@ -118,7 +123,20 @@ export class FakeView implements EngineView {
       forceContextLoss() {
         view.contextLost++
       },
+      // `compile` is given a stand-in that visits the one object to compile.
+      compile(object: Object3D) {
+        object.traverse((o) => void view.compiled.push(o))
+        return new Set()
+      },
+      initTexture: (texture: Texture) => void view.uploaded.push(texture),
+      getRenderTarget: () => null,
+      setRenderTarget() {},
+      info: { programs: [] },
     } as unknown as EngineView['renderer']
+  }
+
+  prepare(_gpu: PrepareContext): void {
+    this.prepared++
   }
 
   setSource(image: unknown, mirrored: boolean): void {

@@ -34,6 +34,11 @@ export interface ContentBinding<T> {
   /** Bound to a parameter: the manifest value is not an asset of its own. */
   readonly bound: boolean
   /**
+   * The preloaded assets a parameter can choose (the values of `map`), for the layer to prepare them before one is
+   * shown (`LayerInstance.prepare`). Empty for a fixed reference, a `{ pick }` and an `asset` parameter.
+   */
+  readonly choices: readonly T[]
+  /**
    * What face slot `face` (or `NO_FACE`) shows: a loaded asset, `null` for none (an asset parameter without a file, a
    * value `map` does not list), or `undefined` for the manifest's own asset (a fixed reference or a `{ pick }`, which
    * the layer resolves).
@@ -54,15 +59,16 @@ export function compileContent<T>(value: unknown, property: ContentProperty<T>, 
   const base = compileBase(value, property, ctx)
   return {
     bound: base !== undefined,
+    choices: base?.choices ?? [],
     evaluate(face) {
       const name = override?.get(face)
       if (name !== undefined) return assets.get<T>(name)
-      return base === undefined ? undefined : base()
+      return base === undefined ? undefined : base.evaluate()
     },
   }
 }
 
-function compileBase<T>(value: unknown, property: ContentProperty<T>, ctx: LayerContext): (() => T | null) | undefined {
+function compileBase<T>(value: unknown, property: ContentProperty<T>, ctx: LayerContext): { evaluate(): T | null; choices: readonly T[] } | undefined {
   if (!isAssetBinding(value)) return undefined
   const fail = (why: string): never => {
     throw new OuafError('asset', `Filter "${ctx.filterId}", ${property.path}: ${why}`)
@@ -74,9 +80,12 @@ function compileBase<T>(value: unknown, property: ContentProperty<T>, ctx: Layer
   const type = params.defAt(index).type
   if (type === 'asset') {
     const host = ctx.hostAssets
-    return () => {
-      const v = host?.get(name)
-      return v !== null && v !== undefined && property.accepts(v) ? v : null
+    return {
+      choices: [],
+      evaluate() {
+        const v = host?.get(name)
+        return v !== null && v !== undefined && property.accepts(v) ? v : null
+      },
     }
   }
   if ((type !== 'select' && type !== 'string') || value.map === undefined) {
@@ -88,9 +97,12 @@ function compileBase<T>(value: unknown, property: ContentProperty<T>, ctx: Layer
     if (!property.accepts(asset)) fail(`"map" gives "${ref}" for "${key}", which is not ${property.what}.`)
     table.set(key, asset as T)
   }
-  return () => {
-    const v = params.valueAt(index)
-    return typeof v === 'string' ? (table.get(v) ?? null) : null
+  return {
+    choices: [...new Set(table.values())],
+    evaluate() {
+      const v = params.valueAt(index)
+      return typeof v === 'string' ? (table.get(v) ?? null) : null
+    },
   }
 }
 

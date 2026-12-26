@@ -244,6 +244,11 @@ a filter folder or of its `manifest.json`, a package as a `Blob`, `File`, `Array
 `FilterSource` (`memorySource`, `urlSource`, `packageSource`). A package served under another name than `*.ouaf`
 loads with `fetchPackage(url)`.
 
+Before the filter joins the stack, the engine also compiles its GPU programs and uploads its images, a little at a
+time between the frames of the stack already drawn: the promise resolves once the filter can be drawn without a
+stall, also the first time a face appears or a hidden layer is shown. `setFilters` does the same for the new stack
+before it swaps it in.
+
 ```ts ouaf=snippet
 const glasses = await engine.addFilter('filters/glasses.ouaf', { size: 1.1 }) // initial params
 const picked = await engine.addFilter(file) // a .ouaf the user picked

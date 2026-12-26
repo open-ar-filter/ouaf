@@ -17,6 +17,7 @@ import { createStickerAsset, type StickerAsset } from '../src/layers/sticker/ass
 import type { StickerMaterial } from '../src/layers/sticker/material.ts'
 import { ParamStore } from '../src/params/index.ts'
 import { bytesPerCall } from './allocation.ts'
+import { recordingGpu } from './prepare-helpers.ts'
 import { writeSyntheticFace, type SyntheticPose } from './synthetic-face.ts'
 
 function asset(kind: StickerAsset['kind'], width: number, height: number, extra: Partial<StickerAsset> = {}): StickerAsset {
@@ -275,6 +276,27 @@ describe('faceTexture layer', () => {
     const alone = createFaceTexture({ type: 'faceTexture', src: { canvas: 'face-paint' } } as unknown as LayerDecl, ctx)
     alone.update(frameOf(faces, [7]))
     expect(shown(alone)).toEqual([])
+  })
+
+  it('hands its copy and its meshes over to be compiled, and uploads every image it can show (#271)', () => {
+    const [a, b, fur] = [asset('image', 512, 512), asset('image', 512, 512), asset('image', 256, 256)]
+    const layer = createFaceTexture({ type: 'faceTexture', src: { pick: ['a', 'b'] } } as LayerDecl, context({ a, b }))
+    const { gpu, asked } = recordingGpu()
+    layer.prepare!(gpu)
+    expect(asked.fullscreen).toHaveLength(1)
+    expect(asked.scenes.map((s) => s.object === layer.scene)).toEqual([true])
+    expect(asked.textures.map((t) => [a.texture, b.texture].indexOf(t))).toEqual([0, 1])
+    layer.dispose()
+
+    // The head: a second pass with its own copy, meshes and images, which no mesh shows before a face is placed.
+    const headed = createFaceTexture({ type: 'faceTexture', src: 'a', head: 'fur' } as LayerDecl, context({ a, fur }))
+    const both = recordingGpu()
+    headed.prepare!(both.gpu)
+    expect(both.asked.fullscreen).toHaveLength(2)
+    expect(both.asked.fullscreen[1]).not.toBe(both.asked.fullscreen[0])
+    expect(both.asked.scenes.map((s) => [headed.scene, headed.headScene].indexOf(s.object as never))).toEqual([0, 1])
+    expect(both.asked.textures.map((t) => [a.texture, fur.texture].indexOf(t))).toEqual([0, 1])
+    headed.dispose()
   })
 
   describe('head', () => {

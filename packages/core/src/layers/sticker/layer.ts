@@ -197,6 +197,10 @@ export function createSticker(decl: LayerDecl, ctx: LayerContext, options: Stick
     object: root,
     excludeFromCapture: d.overlay === true && d.excludeFromCapture === true,
     placements: instances.map((inst) => inst.placement),
+    prepare(gpu) {
+      // The engine compiles the quads (`object`); the images they are not showing yet are uploaded here.
+      source.prepare(gpu)
+    },
     update(frame) {
       const anchors = frame.anchors
       const tracked = frame.faces.count

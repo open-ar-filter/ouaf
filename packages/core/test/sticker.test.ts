@@ -15,6 +15,7 @@ import { bindingParams } from '../src/engine/filter.ts'
 import { ParamStore } from '../src/params/index.ts'
 import { ScriptOverrides } from '../src/script/overrides.ts'
 import { bytesPerCall } from './allocation.ts'
+import { recordingGpu } from './prepare-helpers.ts'
 
 describe('sticker playback math', () => {
   it('advances the clock with the frame time; a backwards jump or a long gap counts as no time', () => {
@@ -501,6 +502,16 @@ describe('sticker layer', () => {
     layer.dispose()
   })
 
+  it('uploads every image of a { pick } before a face shows it; the quads are the engine\'s to compile (#271)', () => {
+    const assets = { a: asset('image', 10, 10), b: asset('image', 10, 10), unused: asset('image', 10, 10) }
+    const layer = createSticker({ type: 'sticker', src: { pick: ['a', 'b'] } } as LayerDecl, context(assets))
+    const { gpu, asked } = recordingGpu()
+    layer.prepare!(gpu)
+    expect(asked.textures.map((t) => [assets.a.texture, assets.b.texture].indexOf(t))).toEqual([0, 1])
+    expect([asked.scenes.length, asked.fullscreen.length]).toEqual([0, 0])
+    layer.dispose()
+  })
+
   it('refuses an asset that is not an image, spritesheet or video', () => {
     const ctx = context({})
     ctx.assets.get = <T>() => 'vec4 effect(vec2 uv) { return vec4(1.0); }' as T
@@ -544,6 +555,21 @@ describe('sticker layer: src bound to a param or set by a script (spec §8, §12
     layer.update(frameAt(0.1, anchors))
     expect(shown(layer)).toEqual([])
     layer.dispose()
+  })
+
+  it('uploads the images a select param can choose, each once; none for an asset param (#271)', () => {
+    const assets = { red: asset('image', 10, 10), green: asset('image', 10, 10) }
+    const mapped = createSticker({ type: 'sticker', src: { param: 'style', map: { a: 'red', b: 'green', c: 'red' } }, anchor: 'screen' } as LayerDecl, bound(assets).ctx)
+    const { gpu, asked } = recordingGpu()
+    mapped.prepare!(gpu)
+    expect(asked.textures.map((t) => [assets.red.texture, assets.green.texture].indexOf(t))).toEqual([0, 1])
+    mapped.dispose()
+
+    const hosted = createSticker({ type: 'sticker', src: { param: 'logo' }, anchor: 'screen' } as LayerDecl, bound({}, { logo: asset('image', 10, 10) }).ctx)
+    const none = recordingGpu()
+    hosted.prepare!(none.gpu)
+    expect(none.asked.textures).toEqual([])
+    hosted.dispose()
   })
 
   it('shows the host\'s file of an asset param, and nothing without one', () => {

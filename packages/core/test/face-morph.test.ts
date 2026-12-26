@@ -20,6 +20,7 @@ import { MAX_HULL, MORPH_VERTICES, MorphGeometry, SKIRT_MIN_WIDTH } from '../src
 import { MorphPass, morphDebug } from '../src/layers/morph/pass.ts'
 import { bytesPerCall } from './allocation.ts'
 import { fakeTrackerPlugin, frameImage, installBrowserGlobals, manifest, nodeEngine } from './engine-harness.ts'
+import { recordingGpu } from './prepare-helpers.ts'
 import { noise, writeSyntheticMesh, type SyntheticPose } from './synthetic-face.ts'
 
 const POSES: SyntheticPose[] = [
@@ -461,6 +462,15 @@ describe('MorphPass', () => {
     const mesh = pass.meshes.children[0] as unknown as { geometry: { index: { array: unknown } } }
     expect(mesh.geometry.index.array).toBe(FACE_MESH_TRIANGLES)
     expect(morphDebug.wireframe).toBe(false)
+  })
+
+  it('hands its copy, its skirts and its meshes over to be compiled before a face is morphed (#271)', () => {
+    const { pass } = passSetup(faceAt({}))
+    const { gpu, asked } = recordingGpu()
+    pass.prepare(gpu)
+    expect([asked.fullscreen.length, asked.textures.length]).toEqual([1, 0])
+    expect(asked.scenes.map((s) => [pass.skirts, pass.meshes].indexOf(s.object as never))).toEqual([0, 1])
+    expect(asked.scenes.every((s) => s.camera instanceof PerspectiveCamera && s.target === null)).toBe(true)
   })
 })
 

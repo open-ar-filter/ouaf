@@ -31,7 +31,7 @@ import {
 import { FACE_MESH_TRIANGLES } from '../../anchoring/face-mesh.ts'
 import type { FaceShape } from '../../anchoring/face-shape.ts'
 import { FULLSCREEN_VERTEX } from '../../engine/compositor.ts'
-import type { FrameContext, ObjectsView, PassContext, PassLayer } from '../../engine/layer-type.ts'
+import type { FrameContext, ObjectsView, PassContext, PassLayer, PrepareContext } from '../../engine/layer-type.ts'
 import { MorphGeometry } from './geometry.ts'
 
 const COPY_FRAGMENT = /* glsl */ `
@@ -215,6 +215,14 @@ export class MorphPass implements PassLayer {
 
   /** The pass is driven by the engine (`setFrame`), not by a layer declaration. */
   update(): void {}
+
+  /** The copy, the skirts and the meshes: compiled when the first filter with a morph is loaded (#271). */
+  prepare(gpu: PrepareContext): void {
+    const camera = this.#view.camera
+    void gpu.fullscreen(this.#copy)
+    void gpu.scene(this.skirts, camera)
+    void gpu.scene(this.meshes, camera)
+  }
 
   render(pass: PassContext): void {
     this.#uInput.value = pass.input

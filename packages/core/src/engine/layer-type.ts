@@ -17,6 +17,9 @@
  *
  * Instances are updated once per rendered frame (`update`), after tracking and params, before rendering. They must not
  * allocate in `update`/`render` in the steady state.
+ *
+ * Before a filter joins the stack, the engine prepares its layers on the GPU (#271): the programs are compiled and the
+ * textures uploaded then, not on the first frame that draws them (`LayerInstance.prepare`, `PrepareContext`).
  */
 import type { Stage } from '@ouaf/spec'
 import type { Camera, Material, Object3D, Texture, WebGLRenderTarget, WebGLRenderer } from 'three'
@@ -142,6 +145,29 @@ export interface LayerContext {
   layer?(id: string): LayerInstance | undefined
 }
 
+/**
+ * What a layer asks the engine to prepare on the GPU before its first frame (`LayerInstance.prepare`, #271): the engine
+ * does one piece of work per task (one object's programs, one texture), so the frames of the stack already drawn are
+ * not held up. Every method returns a promise that resolves once its work is done: a layer only waits for it to
+ * prepare a second state of the same material (set the state, prepare, restore it).
+ */
+export interface PrepareContext {
+  /**
+   * The meshes, points, lines and sprites of `object` and its descendants, hidden ones included: the programs of
+   * their materials are compiled as `camera` draws them into `target`, then the textures the materials read are
+   * uploaded. `target`: the render target the layer draws them into; `null` (default) for the canvas, the image of a
+   * pass (`PassContext.output`) and the shared scene of the object layers.
+   */
+  scene(object: Object3D, camera: Camera, target?: WebGLRenderTarget | null): Promise<void>
+  /** A material the pass draws with `PassContext.drawFullscreen`: its program and the textures it reads. */
+  fullscreen(material: Material): Promise<void>
+  /**
+   * A texture no material reads yet (an image chosen when drawing: a `{ pick }`, a `map` value): it is uploaded.
+   * Videos, render targets and textures without an image are left alone.
+   */
+  texture(texture: Texture): Promise<void>
+}
+
 /** The loaded files of a filter's `asset` parameters. */
 export interface HostAssetReader {
   /**
@@ -158,6 +184,15 @@ interface LayerInstanceBase {
    * the engine disables the filters whose author code was drawn just before (spec §11, §15.5).
    */
   readonly authorShader?: boolean
+  /**
+   * Hands the engine what the layer draws, to be compiled and uploaded before its first frame (#271). The engine
+   * prepares the `object` of an object layer itself; `prepare` adds what it cannot see there: the scenes and
+   * full-screen materials a pass draws, objects made on demand (a copy per face), the textures chosen when drawing.
+   * Called once, after every layer of the filter is created and before the filter joins the stack; the engine waits
+   * for the promise it returns, if any. What is not prepared is compiled or uploaded on the frame that first draws
+   * it, as without `prepare`. A failure is reported as a warning: the filter is added all the same.
+   */
+  prepare?(gpu: PrepareContext): void | Promise<void>
   /** Called once per rendered frame before rendering, while the filter is drawn. */
   update(frame: FrameContext): void
   /**

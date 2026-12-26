@@ -19,7 +19,7 @@
  */
 import type { NumberBinding } from '../../bindings/index.ts'
 import type { ContentBinding } from '../../engine/content.ts'
-import type { FrameContext } from '../../engine/layer-type.ts'
+import type { FrameContext, PrepareContext } from '../../engine/layer-type.ts'
 import type { StickerAsset } from './assets.ts'
 import { clockStep, spriteFrame, videoDrift, videoTarget } from './playback.ts'
 import { pickIndex, type PickMode } from './select.ts'
@@ -162,6 +162,15 @@ export class StickerSource {
   /** The first asset of the declaration, shown until an instance chooses (`undefined` when `src` is bound). */
   get first(): StickerAsset | undefined {
     return this.#assets[0]
+  }
+
+  /**
+   * Uploads every image the instances can be given before one shows it (#271): the declaration's (the entries of a
+   * `{ pick }`) and those a parameter chooses with `map`. A material only reads the one it shows.
+   */
+  prepare(gpu: PrepareContext): void {
+    for (const asset of this.#assets) void gpu.texture(asset.texture)
+    for (const asset of this.#content?.choices ?? []) void gpu.texture(asset.texture)
   }
 
   /**

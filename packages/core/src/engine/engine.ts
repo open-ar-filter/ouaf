@@ -20,6 +20,7 @@
  *   every run gives the same images.
  */
 import { resolveBuiltin } from '@ouaf/builtins'
+import type { Scene } from 'three'
 import { createRegistry, extendRegistry, type SpecRegistry, type Stage } from '@ouaf/spec'
 import { createFaceFrame, type FaceFrame } from '../face.ts'
 import { copyFaceFrame } from '../face-frame-buffer.ts'
@@ -54,6 +55,7 @@ import { Adaptation } from './adaptation.ts'
 import { FaceEvents } from './face-events.ts'
 import { runCanvas, runExport, runOffline, runStill, scriptsSettled, type Feed, type FeedHost } from './feeds.ts'
 import { GpuGuard } from './gpu-guard.ts'
+import { GpuPreparer, type Preparable } from './prepare.ts'
 import { startScript, type ScriptEnv } from './script-wiring.ts'
 import { FrameStats, HeavyStackCheck, heavyStackMessage } from './stats.ts'
 import type {
@@ -408,6 +410,10 @@ export class Engine {
   #disposed = false
   /** Author shaders and the GPU: the watchdog, context losses (spec §11, §15.5). */
   #gpu: GpuGuard<FilterInstance>
+  /** Compiles and uploads what the layers draw before their filter joins the stack (#271). */
+  #preparer: GpuPreparer
+  /** What the engine draws itself and has prepared: the compositor's copy, the morph pass. */
+  #prepared = new WeakSet<object>()
   /** Counts the changes of source: a `setSource` that awaits gives up when another change came meanwhile. */
   #sourceRequest = 0
   #onContextLost = (event: Event) => this.#contextLostHandler(event)
@@ -436,6 +442,7 @@ export class Engine {
       error: (error) => this.#error(error),
       ...(internals.hidden ? { hidden: internals.hidden } : {}),
     })
+    this.#preparer = new GpuPreparer({ renderer: this.#compositor.renderer, lost: () => this.#gpu.lost })
     this.#anchors = new FaceAnchors(createFaceFrame(1), this.#compositor.camera)
     this.#faceEvents = new FaceEvents(maxFaces, this.#bindingData)
     this.#shape = new FaceShape(maxFaces)
@@ -869,6 +876,7 @@ export class Engine {
   dispose(): void {
     if (this.#disposed) return
     this.#disposed = true
+    this.#preparer.dispose()
     this.#gpu.dispose()
     this.#stopFeed()
     for (const f of this.#stack) this.#disposeFilter(f)
@@ -1159,8 +1167,51 @@ export class Engine {
     }
   }
 
+  /** Loads a filter, then prepares its layers on the GPU: it is ready to be drawn when it joins the stack. */
   async #load(src: FilterInput, params: Readonly<Record<string, unknown>> | undefined): Promise<FilterInstance> {
-    return loadFilter(this.#nextKey++, await filterSource(src, this.#fetch), params, this.#loadEnv())
+    const filter = await loadFilter(this.#nextKey++, await filterSource(src, this.#fetch), params, this.#loadEnv())
+    await this.#prepare(filter)
+    return filter
+  }
+
+  /**
+   * Compiles the programs and uploads the textures of a loaded filter's layers (#271, `prepare.ts`), one step per
+   * task, so that neither its first frame nor the first showing of a hidden layer does. What cannot be prepared is
+   * reported as a warning and left to the frame that first draws it.
+   */
+  async #prepare(filter: FilterInstance): Promise<void> {
+    if (this.#disposed) return
+    const id = filter.manifest.id
+    const work: Promise<void>[] = []
+    // What the engine draws for the filter: the copy that ends a frame with passes, the morphs of the stack.
+    work.push(this.#prepareOnce(this.#compositor, `Filter "${id}": the engine's final copy`))
+    if (filter.layers.some((l) => l.morph)) {
+      work.push(this.#prepareOnce((this.#morphPass ??= new MorphPass(this.maxFaces, this.#compositor)), `Filter "${id}": the morph pass`))
+    }
+    filter.layers.forEach((l, i) => {
+      work.push(this.#prepareLayer(l.instance, `Filter "${id}": layer ${l.decl.id ? `"${l.decl.id}"` : i} (${l.decl.type})`, id))
+    })
+    await Promise.all(work)
+  }
+
+  #prepareLayer(instance: Preparable, what: string, filter?: string): Promise<void> {
+    const home = instance.kind === 'object' ? this.#sceneOf(instance as ObjectLayer) : undefined
+    return this.#preparer.layer(instance, this.#compositor, home, (error) => {
+      this.#warn('layer', `${what} could not be prepared on the GPU, so the first frame that draws it may be slow: ${error instanceof Error ? error.message : String(error)}`, filter)
+    })
+  }
+
+  /** Prepares something the engine draws for the whole stack, the first time a filter needs it. */
+  #prepareOnce(target: Preparable & object, what: string): Promise<void> {
+    if (this.#prepared.has(target)) return Promise.resolve()
+    this.#prepared.add(target)
+    return this.#prepareLayer(target, what)
+  }
+
+  /** The scene an object layer is drawn in (spec §7; `Compositor`). */
+  #sceneOf(layer: ObjectLayer): Scene {
+    const c = this.#compositor
+    return layer.stage === 'overlay' ? (layer.excludeFromCapture ? c.excludedOverlay : c.overlay) : c.objects
   }
 
   #loadEnv(): FilterLoadEnv {
@@ -1310,8 +1361,7 @@ export class Engine {
         passes[stage].push(instance)
         if (instance.afterMorphs) afterMorphs.push(instance.afterMorphs)
       } else {
-        const c = this.#compositor
-        ;(instance.stage === 'overlay' ? (instance.excludeFromCapture ? c.excludedOverlay : c.overlay) : c.objects).add(instance.object)
+        this.#sceneOf(instance).add(instance.object)
         this.#objects.push(instance)
       }
     }
@@ -1352,6 +1402,7 @@ export class Engine {
     }
     try {
       const instance = await impl.create(ctx)
+      await this.#prepareLayer(instance, `Render pass "${impl.id}"`)
       if (this.#disposed) return instance.dispose()
       this.#renderPasses.push(instance)
       this.#stackChanged()

@@ -31,6 +31,7 @@ import { estimateFacePoses } from '../src/anchoring/face-pose.ts'
 import { liveAnchorPosition } from '../src/anchors.ts'
 import { type FrameContext, type LayerContext, type LayerDecl, type PassLayer } from '../src/engine/layer-type.ts'
 import { bytesPerCall } from './allocation.ts'
+import { recordingGpu } from './prepare-helpers.ts'
 import { writeSyntheticFace } from './synthetic-face.ts'
 
 /** The objects camera exactly as the compositor sets it up (tracker perspective, cover crop, never mirrored). */
@@ -490,6 +491,28 @@ describe('shader layer', () => {
     expect(r.calls).toEqual(['clear t0 640×360', 'mask → t0', 'effect → out'])
     expect(r.effects[0]!.uniforms[I.mask]!.value).toBeInstanceOf(Texture)
     layer.dispose()
+  })
+
+  it('hands its scenes over to be compiled, each for the target it is drawn into (#271)', async () => {
+    const prepared = async (decl: Record<string, unknown>, source?: string) => {
+      const { layer } = await setup(decl, source === undefined ? {} : { source })
+      const { gpu, asked } = recordingGpu()
+      layer.prepare!(gpu)
+      const scenes = asked.scenes.map((s) => {
+        const m = (s.object.children[0] as Mesh<BufferGeometry, RawShaderMaterial>).material
+        const kind = 'ouaf_src' in m.uniforms ? 'copy' : I.input in m.uniforms ? 'effect' : 'mask'
+        return `${kind} → ${s.target === null ? 'canvas' : 'target'}`
+      })
+      expect([asked.fullscreen.length, asked.textures.length]).toEqual([0, 0])
+      layer.dispose()
+      return scenes
+    }
+    expect(await prepared({})).toEqual(['effect → canvas'])
+    // The face stage draws the image first, then the effect over the faces.
+    expect(await prepared({ stage: 'face' })).toEqual(['effect → canvas', 'copy → canvas'])
+    // ouaf_prevFrame: the effect into a buffer, copied to the output; ouaf_faceMask: the ovals into the mask.
+    expect(await prepared({}, 'vec4 effect(vec2 uv) { return mix(ouaf_sample(uv), ouaf_prevFrame(uv), 0.5); }')).toEqual(['effect → target', 'copy → canvas'])
+    expect(await prepared({}, 'vec4 effect(vec2 uv) { return ouaf_sample(uv) * ouaf_faceMask(uv); }')).toEqual(['effect → canvas', 'mask → target'])
   })
 
   describe('textures', () => {

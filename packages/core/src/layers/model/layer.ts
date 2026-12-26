@@ -385,6 +385,33 @@ export function createModel(decl: LayerDecl, ctx: LayerContext, options: ModelOp
     excludeFromCapture: d.overlay === true && d.excludeFromCapture === true,
     animations: animationNames,
     placements: instances.map((inst) => inst.placement),
+    async prepare(gpu) {
+      // A copy is made when a face first shows a model, so the engine finds none under `object` yet: the first
+      // instance's copies of the declaration's models and of those a parameter chooses (`map`) are made now. The
+      // copies of the other faces draw with the same programs and textures.
+      const inst = instances[0]
+      if (!inst) return
+      const camera = ctx.view.camera
+      // A copy that fades draws with other programs (transparent materials): both are prepared when `opacity` can
+      // change, the one of its value otherwise.
+      const fades = opacity.kind !== 'constant' || ctx.bindings.overrides !== undefined
+      opacity.write(NO_FACE, num, 0)
+      const fixed = !fades && num[0]! < 1 ? Math.max(num[0]!, 0) : 1
+      for (const model of new Set([...models, ...content.choices])) {
+        let copy = inst.copies.get(model)
+        if (!copy) {
+          copy = makeCopy(model)
+          inst.copies.set(model, copy)
+        }
+        setAlpha(copy, fixed)
+        await gpu.scene(copy.root, camera)
+        if (fades) {
+          setAlpha(copy, 0.5)
+          await gpu.scene(copy.root, camera)
+          setAlpha(copy, 1)
+        }
+      }
+    },
     update(frame) {
       const anchors = frame.anchors
       const tracked = frame.faces.count

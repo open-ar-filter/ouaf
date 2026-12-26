@@ -313,6 +313,15 @@ export function createFaceTexture(decl: LayerDecl, ctx: LayerContext): FaceTextu
     get active() {
       return active
     },
+    prepare(gpu) {
+      const camera = ctx.view.camera
+      void gpu.fullscreen(copy)
+      void gpu.scene(scene, camera)
+      source.prepare(gpu)
+      // The head's meshes show no image until a face is placed: its images are uploaded here, a large one included.
+      head?.prepare(gpu, camera)
+      headSource?.prepare(gpu)
+    },
     update(frame) {
       // The `face` stage paints on the tracked face (spec §5.5); the morphs then carry the paint.
       const anchors = frame.trackedAnchors

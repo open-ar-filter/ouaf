@@ -12,6 +12,7 @@ import { liveAnchorPosition } from '../src/anchors.ts'
 import { type BindingEnv } from '../src/bindings/types.ts'
 import { type FrameContext, type LayerContext, type LayerDecl, type PassLayer } from '../src/engine/layer-type.ts'
 import { bytesPerCall } from './allocation.ts'
+import { recordingGpu } from './prepare-helpers.ts'
 import { writeSyntheticFace } from './synthetic-face.ts'
 
 /** The objects camera exactly as the compositor sets it up (tracker perspective, cover crop, never mirrored). */
@@ -311,6 +312,17 @@ describe('warp layer', () => {
     layer.update(frame)
     expect(layer.active).toBe(true)
     expect([...uniformA(layer).subarray(0, 4)]).toEqual([0, 0, 4, expect.closeTo(0.3, 6)])
+  })
+
+  it('hands the material it draws with over to be compiled before its first frame (#271)', () => {
+    const { layer } = setup({ kind: 'bulge', anchor: 'noseTip' })
+    const { gpu, asked } = recordingGpu()
+    layer.prepare!(gpu)
+    let drawn: unknown
+    layer.render({ renderer: {} as never, input: {} as never, output: null, drawFullscreen: (m) => void (drawn = m) })
+    expect([asked.fullscreen.length, asked.scenes.length, asked.textures.length]).toEqual([1, 0, 0])
+    expect(asked.fullscreen[0]).toBe(drawn)
+    layer.dispose()
   })
 
   it('sizes its uniforms for maxFaces × anchors, warning beyond the shader limit', () => {
