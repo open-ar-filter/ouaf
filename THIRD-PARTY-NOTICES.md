@@ -35,8 +35,8 @@ The JavaScript of `@ouaf/core` and of its dependencies, as a bundler (Vite for t
 
 | Component | Checked at | Licence | Copyright | Source |
 |---|---|---|---|---|
-| three.js (`three`), with the add-ons the engine imports (`GLTFLoader`, `DRACOLoader`, `KTX2Loader`, `RoomEnvironment`, `SkeletonUtils`…) | 0.187.0 | MIT | 2010-2026 three.js authors | <https://github.com/mrdoob/three.js> |
-| meshoptimizer decoder, `three/examples/jsm/libs/meshopt_decoder.module.js` (its WebAssembly is embedded in the module) | meshoptimizer 1.1, the copy in `three` | MIT | 2016-2026 Arseny Kapoulkine | <https://github.com/zeux/meshoptimizer> |
+| three.js (`three`), with the add-ons the engine imports (`GLTFLoader`, `DRACOLoader`, `KTX2Loader`, `RoomEnvironment`, `SkeletonUtils`…) | 0.188.0 | MIT | 2010-2026 three.js authors | <https://github.com/mrdoob/three.js> |
+| meshoptimizer decoder, `three/examples/jsm/libs/meshopt_decoder.module.js` (its WebAssembly is embedded in the module) | meshoptimizer 1.3, the copy in `three` | MIT | 2016-2026 Arseny Kapoulkine | <https://github.com/zeux/meshoptimizer> |
 | KTX-Parse, `three/examples/jsm/libs/ktx-parse.module.js` (imported by `KTX2Loader`) | the copy in `three` | MIT | 2020 Don McCurdy | <https://github.com/donmccurdy/KTX-Parse> |
 | zstddec, `three/examples/jsm/libs/zstddec.module.js` (imported by `KTX2Loader`), with Zstandard compiled to WebAssembly | the copy in `three` | MIT AND BSD-3-Clause | 2020 Don McCurdy; 2016-present Yann Collet, Facebook, Inc. | <https://github.com/donmccurdy/zstddec>, <https://github.com/facebook/zstd> |
 | TypeBox (`typebox`), through `@ouaf/spec` | 1.4.12 | MIT | 2017-2026 Haydn Paterson | <https://github.com/sinclairzx81/typebox> |
