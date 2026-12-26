@@ -19,6 +19,6 @@
   "dependencies": {
     "@ouaf/core": "0.1.0",
     "@ouaf/spec": "0.1.0",
-    "typebox": "^1.4.7"
+    "typebox": "^1.4.12"
   }
 }

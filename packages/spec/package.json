@@ -17,6 +17,6 @@
     "directory": "packages/spec"
   },
   "dependencies": {
-    "typebox": "^1.4.7"
+    "typebox": "^1.4.12"
   }
 }
