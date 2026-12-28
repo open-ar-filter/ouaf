@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Ouaf phase 0 spikes</title>
+    <style>:root{font-family:system-ui,sans-serif}body{margin:0;padding:16px;line-height:1.5}li{margin-bottom:8px}</style>
+  </head>
+  <body>
+    <h1>Phase 0 spikes</h1>
+    <p>Each page records with the same performance panel; the exported file name includes the page and its URL options.</p>
+    <ul>
+      <li>
+        Worker vs main thread (#6):
+        <a href="worker.html?mode=main">main thread</a> ·
+        <a href="worker.html?mode=worker&amp;transfer=videoframe">worker, VideoFrame</a> ·
+        <a href="worker.html?mode=worker&amp;transfer=bitmap">worker, ImageBitmap</a> —
+        busy host: <a href="worker.html?mode=main&amp;load=15">main + 15 ms load</a> ·
+        <a href="worker.html?mode=worker&amp;load=15">worker + 15 ms load</a>
+      </li>
+      <li><a href="../?maxFaces=1">Multi-face cost (#8): maxFaces=1</a> · <a href="../?maxFaces=2">2</a> · <a href="../?maxFaces=4">4</a></li>
+      <li>
+        Face models on another runtime (#83): the spike page was removed once its pipeline moved into the engine
+        (#165); the engine page compares the backends:
+        <a href="../engine.html?source=pesquet-closeup&amp;autostart&amp;backend=litert">LiteRT.js worker</a> ·
+        <a href="../engine.html?source=pesquet-closeup&amp;autostart&amp;backend=GPU">MediaPipe GPU</a> ·
+        <a href="../engine.html?source=pesquet-closeup&amp;autostart&amp;backend=CPU">MediaPipe CPU</a>
+      </li>
+      <li><a href="gl-share.html?path=shared">Shared WebGL context, GPU-side masks (#7): shared</a> · <a href="gl-share.html?path=cpu">cpu</a> · <a href="gl-share.html?path=webgpu">webgpu</a></li>
+    </ul>
+  </body>
+</html>

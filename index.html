@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <!-- No data leaves: blocks MediaPipe's usage metrics (POST to odml.pa.googleapis.com); ws/wss for Vite HMR. -->
+    <meta http-equiv="Content-Security-Policy" content="connect-src 'self' ws: wss:" />
+    <title>Ouaf playground</title>
+    <style>:root{font-family:system-ui,sans-serif}body{margin:0;padding:16px}dl{grid-template-columns:max-content 1fr;gap:4px 12px;display:grid}dt{font-weight:600}#stage{margin-top:12px;position:relative}#stage>*{background:#000;width:100%;max-width:640px;display:block}#stage>[hidden]{display:none}#stage>video[hidden]{opacity:0;pointer-events:none;width:2px;height:2px;display:block;position:fixed;top:0;left:0}#stage>video.backing{z-index:0;position:absolute;top:0;left:0}.view{z-index:1;position:relative}.view>canvas{width:100%;display:block}.view>.anchors-overlay{pointer-events:none;height:100%;position:absolute;inset:0}video.mirrored{transform:scaleX(-1)}.actions{flex-wrap:wrap;gap:8px;display:flex}button{font:inherit;padding:8px 16px}</style>
+    <script type="module" crossorigin src="/ouaf/assets/main-D-t7KV0j.js"></script>
+    <link rel="modulepreload" crossorigin href="/ouaf/assets/pass-DFJNNZ3Y.js">
+    <link rel="modulepreload" crossorigin href="/ouaf/assets/src-Dqp9wim7.js">
+    <link rel="modulepreload" crossorigin href="/ouaf/assets/internal-BL6Hc4y7.js">
+    <link rel="modulepreload" crossorigin href="/ouaf/assets/perf-DeaWyYKY.js">
+    <link rel="modulepreload" crossorigin href="/ouaf/assets/perf-CW2ECcEa.js">
+    <link rel="modulepreload" crossorigin href="/ouaf/assets/tracking-C3OTHTvl.js">
+  </head>
+  <body>
+    <h1>Ouaf playground</h1>
+    <dl id="status"></dl>
+    <div class="actions">
+      <button id="start" type="button">Start camera</button>
+      <button id="flip" type="button" disabled>Switch camera</button>
+      <button id="stop" type="button" disabled>Stop</button>
+    </div>
+    <div id="perf"></div>
+    <div id="stage">
+      <video id="video" playsinline muted hidden></video>
+    </div>
+  </body>
+</html>

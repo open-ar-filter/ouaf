@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Face paint on the Ouaf UV template (docs/spec/face-uv-template.svg): two supporter's stripes under each eye
+       (eyes at y 385-410, cheeks at y 545) and a star on the forehead (y 110 at its top). -->
+  <defs>
+    <g id="side">
+      <path d="M170 470 L 430 455" stroke="#ffc300" stroke-width="42" stroke-linecap="round" fill="none"/>
+      <path d="M190 545 L 420 525" stroke="#00a6a6" stroke-width="42" stroke-linecap="round" fill="none"/>
+    </g>
+  </defs>
+  <use href="#side"/>
+  <use href="#side" transform="translate(1024 0) scale(-1 1)"/>
+  <path d="M512 150 L 535 205 L 594 207 L 548 243 L 564 300 L 512 267 L 460 300 L 476 243 L 430 207 L 489 205 Z"
+    fill="#ffc300" stroke="#00a6a6" stroke-width="10" stroke-linejoin="round"/>
+</svg>
